@@ -1,15 +1,19 @@
 import { staffSharesTenantWithEthicsApplication } from './tenant.js';
+import { ACTIVE_ASSIGNMENT_STATUSES } from './ethics-review.js';
 
 const STAFF_ACCOUNT_TYPES = ['RESEARCH_ADMIN', 'INSTITUTION_ADMIN', 'GLOBAL_ADMIN'];
 
 /**
- * Whether an Ethics Reviewer has been assigned to review this protocol.
- *
- * Reviewer assignments arrive with #218. Until then no reviewer is assigned to
- * anything, so Ethics Reviewers can read no protocols (records or files).
+ * Whether an Ethics Reviewer has been assigned to review this protocol (#218): an
+ * assignment on any of its versions that is awaiting a response, accepted or submitted.
+ * Declined and withdrawn assignments give no access.
  */
-export async function isAssignedEthicsReviewer(_prisma, _user, _application) {
-  return false;
+export async function isAssignedEthicsReviewer(prisma, user, application) {
+  if (!user?.id || !application?.id || !prisma?.ethicsReviewAssignment) return false;
+  const count = await prisma.ethicsReviewAssignment.count({
+    where: { ethicsApplicationId: application.id, reviewerId: user.id, status: { in: ACTIVE_ASSIGNMENT_STATUSES } },
+  });
+  return count > 0;
 }
 
 /**

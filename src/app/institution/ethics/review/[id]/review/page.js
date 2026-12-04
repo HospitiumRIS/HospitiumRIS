@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
   Box,
@@ -38,6 +38,8 @@ import PageHeader from '../../../../../../components/common/PageHeader';
 import { useAuth } from '../../../../../../components/AuthProvider';
 import { useTranslation } from 'react-i18next';
 import EthicsVersionReviewContext from '../../../../../../components/Ethics/EthicsVersionReviewContext';
+import EthicsReviewerAssignments from '../../../../../../components/Ethics/EthicsReviewerAssignments';
+import { boardStageAhead, currentStage } from '../../../../../../lib/ethics-review';
 import { currentStageIndex, isExternalKind, versionLabel } from '../../../../../../lib/ethics-versions';
 
 export default function EthicsReviewFormPage() {
@@ -54,13 +56,25 @@ export default function EthicsReviewFormPage() {
   const stageIdx = openVersion ? currentStageIndex(openVersion) : -1;
   const lastStage = openVersion ? stageIdx >= (openVersion.stages?.length || 1) - 1 : true;
   const nextStage = openVersion?.stages?.[stageIdx + 1]?.name;
+  // Stage type decides who acts and which decisions fit (#218).
+  const stageType = openVersion ? currentStage(openVersion).type : null;
+  const boardAhead = openVersion ? boardStageAhead(openVersion) : false;
+  const [reviewInfo, setReviewInfo] = useState(null);
+  const onAssignmentsLoaded = useCallback((info) => setReviewInfo(info), []);
+  const reviewsComplete = Boolean(reviewInfo?.progress?.complete);
+  const canRecordVerdict = Boolean(reviewInfo?.permissions?.canRecordVerdict);
+  const verdictOnly = stageType === 'BOARD' && reviewInfo && !canRecordVerdict;
   // Labels follow the version's place in the institution's route.
-  const decisionOptions = [
-    { value: 'APPROVED', label: external ? (lastStage ? 'Verified: mark in force' : `Verified at this stage → ${nextStage}`) : lastStage ? `Approve and issue ${versionLabel(openVersion) || ''}`.trim() : `Approve this stage → ${nextStage}`, color: '#4caf50', icon: <ApprovedIcon /> },
-    ...(external ? [] : [{ value: 'CONDITIONAL_APPROVAL', label: 'Conditional approval (ends the route)', color: '#8bc34a', icon: <ApprovedIcon /> }]),
+  const allDecisionOptions = [
+    { value: 'APPROVED', label: external ? (lastStage ? 'Verified: mark in force' : `Verified at this stage → ${nextStage}`) : stageType === 'REVIEW' ? `All reviews are in: move on → ${nextStage || 'next stage'}` : lastStage ? `Approve and issue ${versionLabel(openVersion) || ''}`.trim() : `Approve this stage → ${nextStage}`, color: '#4caf50', icon: <ApprovedIcon /> },
+    ...(external ? [] : [{ value: 'CONDITIONAL_APPROVAL', label: stageType === 'BOARD' ? 'Conditional approval' : 'Conditional approval (ends the route)', color: '#8bc34a', icon: <ApprovedIcon /> }]),
     { value: 'REVISION_REQUESTED', label: external ? 'Query the researcher' : 'Request revisions', color: '#ff5722', icon: <WarningIcon /> },
     { value: 'REJECTED', label: external ? 'Reject this document' : 'Not approved', color: '#f44336', icon: <RejectedIcon /> },
   ];
+  // The verdict is the board's: earlier stages pass the version on or return it.
+  const decisionOptions = allDecisionOptions
+    .filter((o) => !((stageType === 'REVIEW' || boardAhead) && (o.value === 'CONDITIONAL_APPROVAL' || o.value === 'REJECTED')))
+    .filter((o) => !(stageType === 'REVIEW' && o.value === 'APPROVED' && !reviewsComplete));
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -80,6 +94,9 @@ export default function EthicsReviewFormPage() {
     methodologyReview: '',
     recommendations: '',
     conditions: '',
+    meetingDate: '',
+    minutesReference: '',
+    letter: '',
   });
 
   useEffect(() => {
@@ -132,7 +149,12 @@ export default function EthicsReviewFormPage() {
       return;
     }
 
-    if (!formData.overallComments) {
+    if (stageType === 'BOARD' && !formData.letter.trim()) {
+      setError('Add the consolidated letter to the researcher');
+      return;
+    }
+
+    if (!formData.overallComments && stageType !== 'BOARD') {
       setError('Please provide overall comments');
       return;
     }
@@ -276,8 +298,21 @@ export default function EthicsReviewFormPage() {
           </Alert>
         )}
 
+        {openVersion ? <EthicsReviewerAssignments applicationId={params.id} onLoaded={onAssignmentsLoaded} /> : null}
+
+        {openVersion && stageType === 'REVIEW' && !reviewsComplete ? (
+          <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
+            This version is with the assigned reviewers. It moves on by itself when every assigned review is submitted. You can still return it to the researcher.
+          </Alert>
+        ) : null}
+        {verdictOnly ? (
+          <Alert severity="warning" sx={{ mb: 3, borderRadius: 2 }}>
+            This version is waiting for the Ethics Board&apos;s verdict. Only the Head of Ethics can record it.
+          </Alert>
+        ) : null}
+
         {/* Review Form */}
-        {openVersion ? (
+        {openVersion && !verdictOnly ? (
         <form onSubmit={handleSubmit}>
           <Paper sx={{ 
             borderRadius: 2,
@@ -395,6 +430,43 @@ export default function EthicsReviewFormPage() {
               </FormControl>
             </Box>
 
+            {stageType === 'BOARD' ? (
+              <Box sx={{ p: 3, borderBottom: '1px solid rgba(0, 0, 0, 0.08)' }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: '#2D3748', mb: 0.5 }}>
+                  Ethics Board verdict
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#718096', mb: 2 }}>
+                  The letter goes to the researcher with the verdict. Reviewer names and confidential comments are never shared with them.
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mb: 2 }}>
+                  <TextField
+                    type="date"
+                    label="Board meeting date"
+                    value={formData.meetingDate}
+                    onChange={handleChange('meetingDate')}
+                    InputLabelProps={{ shrink: true }}
+                    sx={{ flex: '1 1 200px' }}
+                  />
+                  <TextField
+                    label="Minutes reference"
+                    value={formData.minutesReference}
+                    onChange={handleChange('minutesReference')}
+                    inputProps={{ maxLength: 200 }}
+                    sx={{ flex: '2 1 300px' }}
+                  />
+                </Box>
+                <TextField
+                  label="Consolidated letter to the researcher"
+                  multiline
+                  rows={8}
+                  value={formData.letter}
+                  onChange={handleChange('letter')}
+                  required
+                  fullWidth
+                />
+              </Box>
+            ) : null}
+
             {/* Review Sections */}
             <Box sx={{ p: 3 }}>
               <Typography variant="h6" sx={{ fontWeight: 700, color: '#2D3748', mb: 3 }}>
@@ -405,7 +477,7 @@ export default function EthicsReviewFormPage() {
                 {/* Overall Comments */}
                 <Box>
                   <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#2D3748', mb: 1 }}>
-                    Overall Comments *
+                    Overall Comments{stageType === 'BOARD' ? '' : ' *'}
                   </Typography>
                   <Typography variant="body2" sx={{ color: '#718096', mb: 1.5 }}>
                     Provide your general assessment of the ethics application
@@ -415,7 +487,7 @@ export default function EthicsReviewFormPage() {
                     rows={4}
                     value={formData.overallComments}
                     onChange={handleChange('overallComments')}
-                    required
+                    required={stageType !== 'BOARD'}
                     fullWidth
                     placeholder="Enter your overall assessment of the application..."
                     sx={{

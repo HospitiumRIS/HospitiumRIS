@@ -52,35 +52,55 @@ export const ROUTE_LABELS = {
   RENEWAL: 'Renewal',
   EXTERNAL: 'External clearance (verification)',
 };
-export const ROLE_OPTIONS = ['ERC Secretariat', 'Assigned reviewers', 'ERC Chair', 'Full committee', 'Research office', 'Head of department'];
+export const ROLE_OPTIONS = ['Research office', 'Assigned reviewers', 'Head of Ethics', 'Ethics Board', 'ERC Secretariat', 'Head of department'];
 export const MAX_STAGES = 8;
 
+/**
+ * What kind of work a stage is, which decides who acts on it (#218):
+ *   SCREENING     the research office checks the submission
+ *   REVIEW        the assigned Ethics Reviewers; passes when every active assignment is submitted
+ *   BOARD         the Head of Ethics records the Ethics Board's verdict
+ *   VERIFICATION  the research office verifies an external clearance
+ */
+export const STAGE_TYPES = ['SCREENING', 'REVIEW', 'BOARD', 'VERIFICATION'];
+export const STAGE_TYPE_LABELS = {
+  SCREENING: 'Research office screening',
+  REVIEW: 'Assigned reviewers',
+  BOARD: 'Ethics Board verdict',
+  VERIFICATION: 'Research office verification',
+};
+/** The approver label shown for each type. */
+export const STAGE_TYPE_ROLES = {
+  SCREENING: 'Research office',
+  REVIEW: 'Assigned reviewers',
+  BOARD: 'Head of Ethics',
+  VERIFICATION: 'Research office',
+};
+
+const BOARD_ROLES = ['erc chair', 'full committee', 'head of ethics', 'ethics board', 'chair', 'committee'];
+
+/**
+ * Type of a stage. Stages saved before types existed carry only a role label, so the
+ * type is read from it: "Assigned reviewers" is REVIEW, a chair or committee is BOARD,
+ * anything else is the research office.
+ */
+export function stageType(stage, routeKey = null) {
+  if (STAGE_TYPES.includes(stage?.type)) return stage.type;
+  const role = String(stage?.role || '').trim().toLowerCase();
+  if (role === 'assigned reviewers' || role === 'reviewers') return 'REVIEW';
+  if (BOARD_ROLES.includes(role)) return 'BOARD';
+  return routeKey === 'EXTERNAL' ? 'VERIFICATION' : 'SCREENING';
+}
+
+const st = (type, name) => ({ name, role: STAGE_TYPE_ROLES[type], type });
+
 export const DEFAULT_ROUTES = {
-  INITIAL: [
-    { name: 'Secretariat screening', role: 'ERC Secretariat' },
-    { name: 'Scientific and ethical review', role: 'Assigned reviewers' },
-    { name: 'Committee decision', role: 'Full committee' },
-  ],
-  REVISION: [
-    { name: 'Secretariat check', role: 'ERC Secretariat' },
-    { name: 'Reviewer confirmation', role: 'Assigned reviewers' },
-  ],
-  AMENDMENT_MINOR: [
-    { name: 'Secretariat screening', role: 'ERC Secretariat' },
-    { name: 'Chair approval (expedited)', role: 'ERC Chair' },
-  ],
-  AMENDMENT_MAJOR: [
-    { name: 'Secretariat screening', role: 'ERC Secretariat' },
-    { name: 'Reviewer assessment', role: 'Assigned reviewers' },
-    { name: 'Committee decision', role: 'Full committee' },
-  ],
-  RENEWAL: [
-    { name: 'Progress report check', role: 'ERC Secretariat' },
-    { name: 'Chair approval', role: 'ERC Chair' },
-  ],
-  EXTERNAL: [
-    { name: 'Certificate verification', role: 'Research office' },
-  ],
+  INITIAL: [st('SCREENING', 'Screening'), st('REVIEW', 'Reviewer assessment'), st('BOARD', 'Board verdict')],
+  REVISION: [st('SCREENING', 'Screening'), st('REVIEW', 'Reviewer assessment'), st('BOARD', 'Board verdict')],
+  AMENDMENT_MINOR: [st('SCREENING', 'Screening'), st('BOARD', 'Board verdict')],
+  AMENDMENT_MAJOR: [st('SCREENING', 'Screening'), st('REVIEW', 'Reviewer assessment'), st('BOARD', 'Board verdict')],
+  RENEWAL: [st('SCREENING', 'Progress report check'), st('BOARD', 'Board verdict')],
+  EXTERNAL: [st('VERIFICATION', 'Certificate verification')],
 };
 
 export const DEFAULT_POLICIES = {
@@ -101,7 +121,10 @@ export function normalizeWorkflow(config = {}) {
   const routes = {};
   for (const key of ROUTE_KEYS) {
     const stages = Array.isArray(routesIn[key])
-      ? routesIn[key].map((s) => ({ name: clean(s?.name), role: clean(s?.role, 60) || ROLE_OPTIONS[0] })).filter((s) => s.name).slice(0, MAX_STAGES)
+      ? routesIn[key].map((s) => {
+        const type = stageType(s, key);
+        return { name: clean(s?.name), role: clean(s?.role, 60) || STAGE_TYPE_ROLES[type], type };
+      }).filter((s) => s.name).slice(0, MAX_STAGES)
       : [];
     routes[key] = stages.length ? stages : DEFAULT_ROUTES[key].map((s) => ({ ...s }));
   }
@@ -121,7 +144,7 @@ export function normalizeWorkflow(config = {}) {
 /** Review stages for a new version, from the institution's route for its kind. */
 export function buildStages(routes, kind) {
   const route = (routes && routes[routeKeyForKind(kind)]) || DEFAULT_ROUTES[routeKeyForKind(kind)] || DEFAULT_ROUTES.INITIAL;
-  return route.map((s, i) => ({ name: s.name, role: s.role, state: i === 0 ? 'CURRENT' : 'PENDING', decidedAt: null, decidedById: null, decidedByName: null, comment: null }));
+  return route.map((s, i) => ({ name: s.name, role: s.role, type: stageType(s, routeKeyForKind(kind)), state: i === 0 ? 'CURRENT' : 'PENDING', decidedAt: null, decidedById: null, decidedByName: null, comment: null }));
 }
 
 /* ------------------------------------------------------------------ fields */

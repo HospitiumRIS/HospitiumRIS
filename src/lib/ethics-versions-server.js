@@ -110,7 +110,7 @@ export async function createVersion(prisma, {
 
 const fullName = (u) => `${u?.givenName || ''} ${u?.familyName || ''}`.trim() || u?.email || 'Reviewer';
 
-async function notifyApplicant(prisma, app, version, outcome) {
+async function notifyApplicant(prisma, app, version, outcome, { board = false } = {}) {
   const label = versionLabel(version);
   const kind = KIND_LABELS[version.kind] || 'Version';
   const map = {
@@ -121,6 +121,11 @@ async function notifyApplicant(prisma, app, version, outcome) {
   };
   const m = map[outcome];
   if (!m || !app.userId) return;
+  if (board) {
+    // The Ethics Board's verdict (#218): the letter is on the protocol page.
+    const verdict = { APPROVED: 'approved', CONDITIONAL_APPROVAL: 'approved with conditions', RETURNED: 'revisions requested', REJECTED: 'not approved' }[outcome];
+    m[2] = `The Ethics Board's verdict on ${label} of "${app.title}": ${verdict}. Read the board's letter on the protocol page.`;
+  }
   try {
     await prisma.notification.create({
       data: {
@@ -144,9 +149,9 @@ async function notifyApplicant(prisma, app, version, outcome) {
  * Record a decision on the open version: advance its stage, or close it and update the
  * application (in-force fields, status, expiry). Returns { version, application, outcome }.
  */
-export async function decideVersion(prisma, { app, version, versions, action, user, comment = null, conditions = null, workflow }) {
+export async function decideVersion(prisma, { app, version, versions, action, user, comment = null, conditions = null, workflow, by = null, board = false }) {
   const now = new Date();
-  const { version: next, outcome } = applyDecision(version, action, { by: { id: user?.id, name: fullName(user) }, comment, now });
+  const { version: next, outcome } = applyDecision(version, action, { by: by || { id: user?.id, name: fullName(user) }, comment, now });
   const all = versions.map((v) => (v.id === next.id ? next : v));
   const appData = applicationUpdateForOutcome({ app, version: next, versions: all, outcome, policies: workflow.policies, conditions, now });
   if ((outcome === 'APPROVED' || outcome === 'CONDITIONAL_APPROVAL') && !isContentVersion(next) && !next.validTo) {
@@ -169,6 +174,6 @@ export async function decideVersion(prisma, { app, version, versions, action, us
     }),
     prisma.ethicsApplication.update({ where: { id: app.id }, data: appData }),
   ]);
-  if (outcome !== 'ADVANCED') await notifyApplicant(prisma, application, savedVersion, outcome);
+  if (outcome !== 'ADVANCED') await notifyApplicant(prisma, application, savedVersion, outcome, { board });
   return { version: savedVersion, application, outcome, inForce: inForceVersion(all.map((v) => (v.id === savedVersion.id ? savedVersion : v))) };
 }

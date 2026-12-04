@@ -128,7 +128,7 @@ describe('workflow and diffs', () => {
   it('fills missing or empty routes from the defaults and clamps policies', () => {
     const w = normalizeWorkflow({ routes: { INITIAL: [{ name: '  ' }], RENEWAL: [{ name: 'Chair only', role: 'ERC Chair' }] }, policies: { renewalWindowDays: 1000, keepInForce: false } });
     assert.equal(w.routes.INITIAL.length, 3);
-    assert.deepEqual(w.routes.RENEWAL, [{ name: 'Chair only', role: 'ERC Chair' }]);
+    assert.deepEqual(w.routes.RENEWAL, [{ name: 'Chair only', role: 'ERC Chair', type: 'BOARD' }]);
     assert.equal(w.policies.renewalWindowDays, 365);
     assert.equal(w.policies.keepInForce, false);
   });

@@ -1,24 +1,30 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { forbidden, sessionUser } from '@/lib/review-access-server';
-import { canDecideEthics, reviewerIdentity } from '@/lib/review-access';
-import { staffSharesTenantWithEthicsApplication } from '@/lib/tenant';
+import { sessionUser } from '@/lib/review-access-server';
+import { reviewerIdentity } from '@/lib/review-access';
 import { decideVersion, ensureVersions, getWorkflowForApplication } from '@/lib/ethics-versions-server';
-import { DECISION_TO_ACTION, currentStageIndex, isExternalKind, openVersion, versionLabel } from '@/lib/ethics-versions';
+import { DECISION_TO_ACTION, STAGE_TYPE_ROLES, isExternalKind, openVersion, versionLabel } from '@/lib/ethics-versions';
+import { boardStageAhead, currentStage, stageDecisionCheck, validateBoardVerdict } from '@/lib/ethics-review';
+import { advanceReviewStageIfComplete, ethicsReviewFacts, loadAssignments } from '@/lib/ethics-review-server';
 
 const DECISIONS = ['APPROVED', 'CONDITIONAL_APPROVAL', 'REJECTED', 'REVISION_REQUESTED'];
 const text = (v, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : null);
 
 /**
- * POST - Record a decision on the protocol version waiting for review (#6).
- * Research office of the applicant's institution only, never on their own application;
- * the reviewer is the signed-in user.
+ * POST - Record a decision on the protocol version waiting for review (#6, #218).
+ * Never on one's own application; the decision maker is the signed-in user.
  *
  * The decision applies to the current stage of the open version's route (set by the
  * institution's workflow): APPROVED moves it to the next stage, or at the last stage
  * puts the version in force. REVISION_REQUESTED returns it to the researcher; the
- * version in force (if any) stays in force. Body: { decision, overallComments, ...,
- * versionId? } — versionId, when sent, must be the open version (guards stale pages).
+ * version in force (if any) stays in force. Who may decide depends on the stage type
+ * (see stageDecisionCheck): the research office screens and verifies; the reviewer stage
+ * passes only when every assigned review is submitted; the Head of Ethics records the
+ * Ethics Board's verdict (research office only when the institution has none).
+ *
+ * Body: { decision, overallComments, ..., versionId? } — versionId, when sent, must be
+ * the open version (guards stale pages). At a BOARD stage also
+ * { letter (required), meetingDate?, minutesReference? }.
  */
 export async function POST(request, { params }) {
   try {
@@ -41,13 +47,10 @@ export async function POST(request, { params }) {
       );
     }
 
-    const sharesTenant = await staffSharesTenantWithEthicsApplication(prisma, auth.user, application);
-    if (!canDecideEthics(auth.user, application, { sharesTenant })) {
-      // Other institutions' applications are not revealed.
-      if (!sharesTenant && auth.user.accountType !== 'GLOBAL_ADMIN') {
-        return NextResponse.json({ success: false, error: 'Ethics application not found' }, { status: 404 });
-      }
-      return forbidden('Only the research office of the applicant\'s institution can record a decision, and not on its own application');
+    const facts = await ethicsReviewFacts(prisma, auth.user, application);
+    // Other institutions' applications are not revealed.
+    if (!facts.sharesTenant && !facts.isApplicant) {
+      return NextResponse.json({ success: false, error: 'Ethics application not found' }, { status: 404 });
     }
 
     const workflow = await getWorkflowForApplication(prisma, application);
@@ -62,13 +65,29 @@ export async function POST(request, { params }) {
     if (data.decision === 'CONDITIONAL_APPROVAL' && isExternalKind(version.kind)) {
       return NextResponse.json({ success: false, error: 'External clearances are verified or queried, not conditionally approved.' }, { status: 400 });
     }
-    const comments = text(data.overallComments);
+    const { stage, type } = currentStage(version);
+    const assignments = type === 'REVIEW' ? await loadAssignments(prisma, { versionId: version.id }) : [];
+    const check = stageDecisionCheck(auth.user, type, data.decision, { ...facts, assignments, boardAhead: boardStageAhead(version) });
+    if (!check.ok) {
+      return NextResponse.json({ success: false, error: check.reason }, { status: check.status || 403 });
+    }
+
+    let board = null;
+    if (type === 'BOARD') {
+      const verdict = validateBoardVerdict(data);
+      if (!verdict.ok) return NextResponse.json({ success: false, error: verdict.errors.join(' ') }, { status: 400 });
+      board = verdict.verdict;
+    }
+
+    const comments = text(data.overallComments) || board?.letter || null;
     if (data.decision !== 'APPROVED' && !String(comments || '').trim()) {
       return NextResponse.json({ success: false, error: 'Add a comment so the researcher knows what to change.' }, { status: 400 });
     }
 
     const identity = reviewerIdentity(auth.user);
-    const stage = version.stages?.[currentStageIndex(version)] || null;
+    const defaultRole = type === 'BOARD'
+      ? (auth.user.accountType === 'ETHICS_CHAIR' ? 'Head of Ethics' : 'Research office (no Head of Ethics)')
+      : stage?.role || STAGE_TYPE_ROLES[type] || 'Research office';
 
     const review = await prisma.ethicsReview.create({
       data: {
@@ -76,7 +95,7 @@ export async function POST(request, { params }) {
         versionId: version.id,
         reviewerId: identity.reviewerId,
         reviewerName: identity.reviewerName,
-        reviewerRole: typeof data.reviewerRole === 'string' && data.reviewerRole.trim() ? data.reviewerRole.slice(0, 100) : stage?.role || 'Research office',
+        reviewerRole: type !== 'BOARD' && typeof data.reviewerRole === 'string' && data.reviewerRole.trim() ? data.reviewerRole.slice(0, 100) : defaultRole,
         decision: data.decision,
         overallComments: comments || '',
         ethicalConcerns: text(data.ethicalConcerns),
@@ -85,6 +104,10 @@ export async function POST(request, { params }) {
         dataProtectionReview: text(data.dataProtectionReview),
         recommendations: text(data.recommendations),
         conditions: text(data.conditions),
+        stageType: type,
+        meetingDate: board?.meetingDate || null,
+        minutesReference: board?.minutesReference || null,
+        decisionLetter: board?.letter || null,
         reviewDate: new Date()
       }
     });
@@ -98,23 +121,30 @@ export async function POST(request, { params }) {
       comment: comments,
       conditions: text(data.conditions),
       workflow,
+      board: type === 'BOARD',
     });
 
+    // Moving into a reviewer stage whose reviews are already all in passes it straight on.
+    let final = result;
+    if (result.outcome === 'ADVANCED') {
+      final = (await advanceReviewStageIfComplete(prisma, result.application, { workflow })) || result;
+    }
+
     const messages = {
-      ADVANCED: `Stage approved. ${versionLabel(result.version)} moves to: ${result.version.stages?.[result.version.currentStage]?.name || 'next stage'}.`,
-      APPROVED: `${versionLabel(result.version)} approved.`,
-      CONDITIONAL_APPROVAL: `${versionLabel(result.version)} approved with conditions.`,
-      RETURNED: `${versionLabel(result.version)} returned to the researcher.`,
-      REJECTED: `${versionLabel(result.version)} not approved.`,
+      ADVANCED: `Stage approved. ${versionLabel(final.version)} moves to: ${final.version.stages?.[final.version.currentStage]?.name || 'next stage'}.`,
+      APPROVED: `${versionLabel(final.version)} approved.`,
+      CONDITIONAL_APPROVAL: `${versionLabel(final.version)} approved with conditions.`,
+      RETURNED: `${versionLabel(final.version)} returned to the researcher.`,
+      REJECTED: `${versionLabel(final.version)} not approved.`,
     };
 
     return NextResponse.json({
       success: true,
       review,
-      application: result.application,
-      version: result.version,
-      outcome: result.outcome,
-      message: messages[result.outcome] || 'Review submitted successfully'
+      application: final.application,
+      version: final.version,
+      outcome: final.outcome,
+      message: messages[final.outcome] || 'Review submitted successfully'
     });
   } catch (error) {
     console.error('Error submitting ethics review:', error);
