@@ -2492,7 +2492,7 @@
     "ethics": "จริยธรรม",
     "ethics_application": "ใบสมัครขอรับการรับรองจริยธรรม",
     "ethics_application_desc": "รายละเอียดใบสมัครขอรับการรับรองจริยธรรม",
-    "ethics_applications": "คำขอของฉัน",
+    "ethics_applications": "โปรโตคอลของฉัน",
     "ethics_applications_desc": "จัดการคำขอจริยธรรม",
     "ethics_cert_approval_date": "วันที่อนุมัติ",
     "ethics_cert_badge": "ใบรับรอง",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "ติดตามการรายงาน SAE และบันทึกการเบี่ยงเบนจากโปรโตคอล",
     "trial_team": "ทีมการศึกษาและการจัดตั้งสถานที่",
     "trial_team_desc": "จัดการการมอบอำนาจและตรวจสอบคุณสมบัติ GCP",
-    "with_doi": "มี DOI"
+    "with_doi": "มี DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "กลับไปที่การเข้าสู่ระบบ",

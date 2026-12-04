@@ -2492,7 +2492,7 @@
     "ethics": "Etika",
     "ethics_application": "Aplikasyon sa Etika",
     "ethics_application_desc": "Mga Detalye ng Aplikasyon sa Etika",
-    "ethics_applications": "Aking mga Aplikasyon",
+    "ethics_applications": "Aking mga Protocol",
     "ethics_applications_desc": "Pamahalaan ang mga aplikasyon sa etika",
     "ethics_cert_approval_date": "Petsa ng pag-apruba",
     "ethics_cert_badge": "Sertipiko",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "Subaybayan ang pag-uulat ng SAE at idokumento ang mga paglihis sa protocol",
     "trial_team": "Koponan ng Pag-aaral at Pag-setup ng Site",
     "trial_team_desc": "Pamahalaan ang delegasyon ng awtoridad at beripikahin ang kredensyal ng GCP",
-    "with_doi": "May DOI"
+    "with_doi": "May DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "Bumalik sa Pag-login",

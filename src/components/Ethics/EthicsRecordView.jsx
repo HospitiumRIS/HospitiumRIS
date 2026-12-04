@@ -138,7 +138,7 @@ export default function EthicsRecordView({ audience = 'institution' }) {
 
   const docs = useMemo(() => (app?.documents || []).map((d, i) => ({ ...d, displayName: docName(d, i), href: docUrl(d, app.id) })), [app]);
   const crumbs = researcher
-    ? [{ label: 'Home', icon: <HomeIcon sx={{ fontSize: 16 }} />, path: '/researcher' }, { label: 'My ethics applications', path: listPath }]
+    ? [{ label: 'Home', icon: <HomeIcon sx={{ fontSize: 16 }} />, path: '/researcher' }, { label: 'My Protocols', path: listPath }]
     : [{ label: 'Home', icon: <HomeIcon sx={{ fontSize: 16 }} />, path: '/institution' }, { label: 'Ethics register', path: listPath }];
 
   if (!app) {

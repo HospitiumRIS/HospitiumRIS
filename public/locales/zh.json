@@ -2492,7 +2492,7 @@
     "ethics": "伦理",
     "ethics_application": "伦理申请",
     "ethics_application_desc": "伦理申请详情",
-    "ethics_applications": "我的申请",
+    "ethics_applications": "我的方案",
     "ethics_applications_desc": "管理伦理申请",
     "ethics_cert_approval_date": "批准日期",
     "ethics_cert_badge": "证书",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "监测 SAE 报告并记录方案偏离",
     "trial_team": "研究团队与中心设置",
     "trial_team_desc": "管理授权委托并核验 GCP 资质",
-    "with_doi": "含DOI"
+    "with_doi": "含DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "返回登录",

@@ -2492,7 +2492,7 @@
     "ethics": "Đạo đức",
     "ethics_application": "Hồ Sơ Đăng Ký Đạo Đức",
     "ethics_application_desc": "Chi Tiết Hồ Sơ Đăng Ký Đạo Đức",
-    "ethics_applications": "Đơn của tôi",
+    "ethics_applications": "Đề cương của tôi",
     "ethics_applications_desc": "Quản lý đơn đạo đức",
     "ethics_cert_approval_date": "Ngày phê duyệt",
     "ethics_cert_badge": "Chứng chỉ",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "Giám sát báo cáo SAE và ghi nhận sai lệch giao thức",
     "trial_team": "Nhóm nghiên cứu & Thiết lập địa điểm",
     "trial_team_desc": "Quản lý ủy quyền và xác minh chứng chỉ GCP",
-    "with_doi": "Có DOI"
+    "with_doi": "Có DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "Quay Lại Đăng Nhập",

@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "ຕິດຕາມລາຍງານ SAE ແລະ ບັນທຶກການບ່ຽງເບນໂປຣໂຕຄອນ",
     "trial_team": "ທີມງານສຶກສາ ແລະ ຕັ້ງສະຖານທີ່",
     "trial_team_desc": "ຈັດການການມອບສິດ ແລະ ຢືນຢັນໃບຢັ້ງຢືນ GCP",
-    "with_doi": "ມີ DOI"
+    "with_doi": "ມີ DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "ກັບຄືນສູ່ການເຂົ້າສູ່ລະບົບ",

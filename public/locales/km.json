@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "ត្រួតពិនិត្យរបាយការណ៍ SAE និងចុះកំណត់ការបំពានពិធីការ",
     "trial_team": "ក្រុមសិក្សា និងការរៀបចំទីតាំង",
     "trial_team_desc": "គ្រប់គ្រងការផ្ទេរសិទ្ធិ និងផ្ទៀងផ្ទាត់លិខិតសម្គាល់ GCP",
-    "with_doi": "ជាមួយ DOI"
+    "with_doi": "ជាមួយ DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "ត្រឡប់ទៅការចូល",

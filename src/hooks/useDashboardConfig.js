@@ -226,6 +226,10 @@ function buildResearcherConfig(t) {
             item(t, 'researcher.ethics_applications', 'researcher.ethics_applications_desc', '/researcher/ethics/applications', <EthicsIcon sx={ICON_SM} />),
             item(t, 'researcher.ethics_create', 'researcher.ethics_create_desc', '/researcher/ethics/applications/create', <CreateIcon sx={ICON_SM} />),
             item(t, 'researcher.ethics_upload_certificate', 'researcher.ethics_upload_certificate_desc', '/researcher/ethics/applications?upload=1', <SubmitIcon sx={ICON_SM} />),
+            item(t, 'researcher.ethics_change', 'researcher.ethics_change_desc', '/researcher/ethics/applications?change=1', <EthicsReviewIcon sx={ICON_SM} />, {
+              labelDefault: 'Amend or renew a protocol',
+              descDefault: 'Start a new version of an approved protocol',
+            }),
           ]),
         ],
       },
