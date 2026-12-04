@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { dashboardRouteFor } from '@/lib/account-types';
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { logApiActivity, logError, logInfo, logSuccess, getRequestMetadata } from '@/utils/activityLogger';
@@ -180,24 +181,7 @@ export async function POST(request) {
       }
 
       // Determine redirect route based on account type
-      let dashboardRoute = '/dashboard'; // Default fallback
-      switch (user.accountType) {
-        case 'RESEARCHER':
-          dashboardRoute = '/researcher';
-          break;
-        case 'RESEARCH_ADMIN':
-          dashboardRoute = '/institution';
-          break;
-        case 'FOUNDATION_ADMIN':
-          dashboardRoute = '/foundation';
-          break;
-        case 'INSTITUTION_ADMIN':
-          dashboardRoute = '/institution-admin';
-          break;
-        case 'GLOBAL_ADMIN':
-          dashboardRoute = '/global-admin';
-          break;
-      }
+      const dashboardRoute = dashboardRouteFor(user.accountType);
 
       // Update last login time
       await prisma.user.update({
@@ -466,24 +450,7 @@ export async function POST(request) {
     }
 
     // Determine redirect route based on account type
-    let dashboardRoute = '/dashboard'; // Default fallback
-    switch (user.accountType) {
-      case 'RESEARCHER':
-        dashboardRoute = '/researcher';
-        break;
-      case 'RESEARCH_ADMIN':
-        dashboardRoute = '/institution';
-        break;
-      case 'FOUNDATION_ADMIN':
-        dashboardRoute = '/foundation';
-        break;
-      case 'INSTITUTION_ADMIN':
-        dashboardRoute = '/institution-admin';
-        break;
-      case 'GLOBAL_ADMIN':
-        dashboardRoute = '/global-admin';
-        break;
-    }
+    const dashboardRoute = dashboardRouteFor(user.accountType);
 
     // Update last login time
     await prisma.user.update({

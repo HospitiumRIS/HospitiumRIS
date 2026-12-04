@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { dashboardRouteFor } from '@/lib/account-types';
 import { getSessionRef } from '@/lib/auth-server';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
@@ -45,24 +46,7 @@ export async function GET(request) {
     }
 
     // Determine dashboard route based on account type
-    let dashboardRoute = '/dashboard';
-    switch (user.accountType) {
-      case 'RESEARCHER':
-        dashboardRoute = '/researcher';
-        break;
-      case 'RESEARCH_ADMIN':
-        dashboardRoute = '/institution';
-        break;
-      case 'FOUNDATION_ADMIN':
-        dashboardRoute = '/foundation';
-        break;
-      case 'INSTITUTION_ADMIN':
-        dashboardRoute = '/institution-admin';
-        break;
-      case 'GLOBAL_ADMIN':
-        dashboardRoute = '/global-admin';
-        break;
-    }
+    const dashboardRoute = dashboardRouteFor(user.accountType);
 
     // Return user data (same format as login response)
     return NextResponse.json({

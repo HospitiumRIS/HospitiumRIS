@@ -18,6 +18,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../components/AuthProvider';
 import Image from 'next/image';
+import { dashboardRouteFor } from '@/lib/account-types';
 
 const SelectInterfacePage = () => {
   const { t } = useTranslation();
@@ -35,14 +36,7 @@ const SelectInterfacePage = () => {
     // Only Global Admin should access this page
     if (user.accountType !== 'GLOBAL_ADMIN') {
       // Redirect to their default dashboard
-      const defaultRoutes = {
-        'RESEARCHER': '/researcher',
-        'RESEARCH_ADMIN': '/institution',
-        'FOUNDATION_ADMIN': '/foundation',
-        'INSTITUTION_ADMIN': '/institution-admin',
-        'GLOBAL_ADMIN': '/global-admin'
-      };
-      router.push(defaultRoutes[user.accountType] || '/dashboard');
+      router.push(dashboardRouteFor(user.accountType));
     }
   }, [user, router]);
 

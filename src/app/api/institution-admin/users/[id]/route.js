@@ -12,9 +12,10 @@ import { normalizeOrcid } from '@/lib/orcid';
 import { softDeleteUser, ANONYMIZE_AFTER_DAYS } from '@/lib/user-lifecycle';
 import { logInfo } from '@/utils/activityLogger';
 import { withAdminAudit } from '@/lib/ops/audit';
+import { INSTITUTION_MANAGEABLE_ACCOUNT_TYPES, SINGLE_NAME_ACCOUNT_TYPES } from '@/lib/account-types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MANAGEABLE_ACCOUNT_TYPES = ['RESEARCHER', 'RESEARCH_ADMIN'];
+const MANAGEABLE_ACCOUNT_TYPES = INSTITUTION_MANAGEABLE_ACCOUNT_TYPES;
 
 function serializeUser(user) {
   return {
@@ -105,8 +106,7 @@ async function handlePATCH(request, { params }) {
       if (trimmedFamilyName) {
         data.familyName = trimmedFamilyName;
       } else if (
-        existingUser.accountType === 'RESEARCH_ADMIN' ||
-        body.accountType === 'RESEARCH_ADMIN'
+        SINGLE_NAME_ACCOUNT_TYPES.includes(body.accountType || existingUser.accountType)
       ) {
         data.familyName = '';
       }
