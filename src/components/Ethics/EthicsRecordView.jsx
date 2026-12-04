@@ -294,7 +294,7 @@ export default function EthicsRecordView({ audience = 'institution' }) {
           </Paper>
 
           {(app.versions || []).length ? (
-            <EthicsVersionsPanel app={app} summary={meta.summary} workflow={meta.workflow} audience={researcher ? 'researcher' : 'institution'} onPreview={setPreview} />
+            <EthicsVersionsPanel app={app} summary={meta.summary} workflow={meta.workflow} audience={researcher ? 'researcher' : 'institution'} onPreview={setPreview} changeActions />
           ) : null}
 
           <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' }, alignItems: 'start' }}>

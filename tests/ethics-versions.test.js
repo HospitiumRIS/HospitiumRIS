@@ -147,3 +147,10 @@ describe('workflow and diffs', () => {
     assert.equal(s.nextStep.key, 'renew');
   });
 });
+
+describe('boolean fields', () => {
+  it('a missing yes/no field is the same as "no"', () => {
+    assert.deepEqual(diffSnapshots({ vulnerablePopulations: false }, {}), []);
+    assert.equal(diffSnapshots({ vulnerablePopulations: false }, { vulnerablePopulations: true }).length, 1);
+  });
+});
