@@ -2034,7 +2034,8 @@
     "trial_portfolio": "시험 포트폴리오",
     "trial_portfolio_desc": "기관의 모든 시험 — 파이프라인 보기",
     "users": "사용자",
-    "users_desc": "기관 사용자 계정 관리"
+    "users_desc": "기관 사용자 계정 관리",
+    "ethics": "윤리"
   },
   "institution_admin": {
     "account_types": "계정 유형",

@@ -2034,7 +2034,8 @@
     "trial_portfolio": "ກະຕ່າການທົດລອງ",
     "trial_portfolio_desc": "ການທົດລອງທັງໝົດຂອງສະຖາບັນ — ມຸມມອງທໍ່",
     "users": "ຜູ້ໃຊ້",
-    "users_desc": "ຈັດການບັນຊີຜູ້ໃຊ້ຂອງສະຖາບັນ"
+    "users_desc": "ຈັດການບັນຊີຜູ້ໃຊ້ຂອງສະຖາບັນ",
+    "ethics": "ຈັນຍາທຳ"
   },
   "institution_admin": {
     "account_types": "ປະເພດບັນຊີ",

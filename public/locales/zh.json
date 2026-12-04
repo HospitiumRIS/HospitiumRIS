@@ -2034,7 +2034,8 @@
     "trial_portfolio": "试验组合",
     "trial_portfolio_desc": "机构全部试验 — 流程视图",
     "users": "用户",
-    "users_desc": "管理机构用户账户"
+    "users_desc": "管理机构用户账户",
+    "ethics": "伦理"
   },
   "institution_admin": {
     "account_types": "账户类型",
