@@ -230,7 +230,7 @@ export function plainValue(v) {
     .trim();
 }
 
-const same = (a, b) => plainValue(a) === plainValue(b);
+const same = (a, b) => (typeof a === 'boolean' || typeof b === 'boolean' ? Boolean(a) === Boolean(b) : plainValue(a) === plainValue(b));
 
 /** Fields that differ between two snapshots: [{ field, label, from, to }]. */
 export function diffSnapshots(before = {}, after = {}) {

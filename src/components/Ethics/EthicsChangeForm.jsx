@@ -57,6 +57,8 @@ const addYears = (d, n) => {
   return x;
 };
 const btnSx = { textTransform: 'none', fontWeight: 700 };
+/** Has a field changed? Yes/no fields compare as booleans (missing = no). */
+const differs = (f, a, b) => (f.type === 'bool' ? Boolean(a) !== Boolean(b) : plainValue(a) !== plainValue(b));
 
 const TITLES = {
   amend: { title: 'Request amendment', icon: <AmendIcon sx={{ fontSize: 28 }} />, resubmit: 'Respond to revision request' },
@@ -65,12 +67,12 @@ const TITLES = {
 };
 
 function Field({ f, value, base, onChange }) {
-  const changed = plainValue(value) !== plainValue(base);
+  const changed = differs(f, value, base);
   const label = `${f.label}${changed ? '  · changed' : ''}`;
   const wrap = (child) => (
     <Box sx={{ mb: 2, p: changed ? 1.25 : 0, borderRadius: 1.5, bgcolor: changed ? '#fffbeb' : 'transparent', border: changed ? '1px solid #fde68a' : '1px solid transparent' }}>
       {child}
-      {changed ? <Typography variant="caption" sx={{ color: '#92400e', display: 'block', mt: 0.5 }}>Was: {plainValue(base).slice(0, 160) || '—'}</Typography> : null}
+      {changed ? <Typography variant="caption" sx={{ color: '#92400e', display: 'block', mt: 0.5 }}>Was: {f.type === 'bool' ? (base ? 'Yes' : 'No') : plainValue(base).slice(0, 160) || '—'}</Typography> : null}
     </Box>
   );
   if (f.type === 'bool') return wrap(<FormControlLabel control={<Checkbox checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} sx={{ color: PURPLE, '&.Mui-checked': { color: PURPLE } }} />} label={label} />);
@@ -145,7 +147,7 @@ function FormBody({ mode }) {
   }, [base?.id, mode, kind]);
 
   const baseSnap = base?.snapshot || {};
-  const changedKeys = mode === 'amend' ? AMENDABLE_FIELDS.filter((f) => plainValue(values[f.key]) !== plainValue(baseSnap[f.key])).map((f) => f.key) : [];
+  const changedKeys = mode === 'amend' ? AMENDABLE_FIELDS.filter((f) => differs(f, values[f.key], baseSnap[f.key])).map((f) => f.key) : [];
   const majorTouched = changedKeys.some((k) => MAJOR_CHANGE_FIELDS.includes(k));
   const blocked = !resubmit ? canStartChange({ external, versions, policies, kind: mode === 'letter' ? kind : mode === 'renew' ? 'RENEWAL' : kind }) : { ok: true };
   const label = nextVersionLabel(versions, numberKind);
