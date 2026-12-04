@@ -2182,12 +2182,14 @@
     "proposals_pipeline_desc": "Todas las propuestas, del borrador a la adjudicación, por etapa",
     "ethics_review": "Revisión ética",
     "ethics_review_desc": "Revisar y decidir las solicitudes éticas enviadas",
-    "ethics_register": "Registro ético",
+    "ethics_register": "Registro de protocolos",
     "ethics_register_desc": "Todas las solicitudes y aprobaciones éticas, con fechas de vencimiento",
     "project_tracking": "Seguimiento de proyectos",
     "project_tracking_desc": "Avance e hitos de los proyectos aprobados",
     "budget_expenses": "Presupuesto y gastos",
-    "budget_expenses_desc": "Presupuestos, gastos, reembolsos y análisis de financiación"
+    "budget_expenses_desc": "Presupuestos, gastos, reembolsos y análisis de financiación",
+    "ethics_settings": "Configuración del flujo de ética",
+    "ethics_settings_desc": "Etapas de revisión y aprobadores por tipo de cambio, y reglas de versiones"
   },
   "logs_page": {
     "date_range": "Rango de fechas",
