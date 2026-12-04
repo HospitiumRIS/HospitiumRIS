@@ -42,6 +42,7 @@ const EMPTY_FORM = {
   referenceNumber: '',
   approvalDate: '',
   expiryDate: '',
+  approvedScope: '',
 };
 
 const fieldSx = { '& .MuiInputBase-root': { borderRadius: 1.5 } };
@@ -151,6 +152,7 @@ export default function UploadCertificateDialog({ open, onClose, onUploaded, use
       body.append('referenceNumber', form.referenceNumber.trim());
       body.append('approvalDate', form.approvalDate);
       if (form.expiryDate) body.append('expiryDate', form.expiryDate);
+      if (form.approvedScope.trim()) body.append('approvedScope', form.approvedScope.trim());
       body.append('certificate', files[0]);
 
       const response = await fetch('/api/ethics/applications/certificate', {
@@ -296,6 +298,17 @@ export default function UploadCertificateDialog({ open, onClose, onUploaded, use
               sx={fieldSx}
             />
           </Box>
+          <TextField
+            label={t('researcher.ethics_cert_scope', 'Approved scope (sites, population)')}
+            value={form.approvedScope}
+            onChange={handleChange('approvedScope')}
+            fullWidth
+            size="small"
+            sx={fieldSx}
+          />
+          <Alert severity="info" sx={{ borderRadius: 1.5, py: 0.25 }}>
+            {t('researcher.ethics_cert_verify_note', 'This becomes version 1.0 of an external clearance. The research office verifies it with the issuing committee. Later renewal or amendment letters are added to it as new versions.')}
+          </Alert>
 
           <Divider sx={{ my: 0.5 }} />
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../../../../../lib/prisma';
 import {
   deleteEthicsApplicationFiles,
   saveEthicsFile,
@@ -8,8 +8,9 @@ import {
 } from '../../../../../lib/ethics-files';
 import { getAuthenticatedUser } from '../../../../../lib/auth-server';
 import { canAccessEthicsApplication, canModifyEthicsApplication } from '../../../../../lib/ethics-access';
+import { ensureVersions, getWorkflowForApplication } from '../../../../../lib/ethics-versions-server';
+import { protocolSummary } from '../../../../../lib/ethics-versions';
 
-const prisma = new PrismaClient();
 
 const FILE_FIELDS = [
   { field: 'participantInfoSheet', type: 'Participant Information Sheet' },
@@ -162,9 +163,17 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
     }
 
+    // Protocol versions, the institution's route and policies, and a summary
+    // (version in force, open version, next step) for the record pages.
+    const workflow = await getWorkflowForApplication(prisma, application);
+    const versions = await ensureVersions(prisma, application, workflow);
+    const summary = protocolSummary(application, versions, { policies: workflow.policies });
+
     return NextResponse.json({
       success: true,
-      application
+      application: { ...application, versions },
+      workflow,
+      summary,
     });
   } catch (error) {
     console.error('Error fetching ethics application:', error);
@@ -215,6 +224,15 @@ export async function PUT(request, { params }) {
 
     if (!(await canModifyEthicsApplication(prisma, user, existingApp))) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Only drafts and returned applications are edited in place. Once a version is under
+    // review or approved, changes go through a new version (amendment or renewal).
+    if (!['DRAFT', 'REVISION_REQUESTED'].includes(existingApp.status)) {
+      return NextResponse.json(
+        { success: false, error: 'This protocol is under review or approved. Request an amendment to change it.' },
+        { status: 409 }
+      );
     }
 
     const existingDocuments = Array.isArray(existingApp.documents) ? existingApp.documents : [];
