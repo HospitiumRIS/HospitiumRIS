@@ -141,6 +141,11 @@ model User {
   trainingCalendarFeed TrainingCalendarFeed?
   trainingReportSubscription TrainingReportSubscription?
   trainingComplianceExemptions TrainingComplianceExemption[] @relation("TrainingExemptionUser")
+
+  // Ethics review (#218)
+  ethicsReviewAssignments EthicsReviewAssignment[] @relation("EthicsAssignmentReviewer")
+  ethicsAssignmentsMade   EthicsReviewAssignment[] @relation("EthicsAssignmentAssigner")
+
   @@index([status, deletedAt])
   @@map("users")
 }
@@ -199,6 +204,7 @@ model Institution {
   imageIntegrityLabUnits ImageIntegrityLabUnit[]
 
   autoReviewWorkflows AutoReviewWorkflow[]
+
   @@map("institutions")
 }
 
@@ -1235,6 +1241,7 @@ model Proposal {
   // Project budget and expenses (#179)
   budgetLines ProjectBudgetLine[]
   expenses    ProjectExpense[]
+
   @@index([grantFollowUpUserId])
   @@index([grantTrackingStatus])
   @@index([createdById])
@@ -1403,6 +1410,7 @@ model EthicsApplication {
   reviews         EthicsReview[]
   amendments      EthicsAmendment[]
   versions        EthicsProtocolVersion[]
+  reviewAssignments EthicsReviewAssignment[]
   notifications   Notification[]
 
   @@map("ethics_applications")
@@ -1431,6 +1439,13 @@ model EthicsReview {
 
   // Conditions (if conditional approval)
   conditions String? @db.Text
+
+  // Stage the decision was recorded on (#218): SCREENING, REVIEW, BOARD or VERIFICATION
+  stageType        String?
+  // Ethics Board verdict (BOARD stage): meeting, minutes and the consolidated letter
+  meetingDate      DateTime?
+  minutesReference String?
+  decisionLetter   String?   @db.Text
 
   // Review Metadata
   reviewDate DateTime @default(now())
@@ -1535,10 +1550,62 @@ model EthicsProtocolVersion {
 
   ethicsApplication EthicsApplication @relation(fields: [ethicsApplicationId], references: [id], onDelete: Cascade)
   reviews           EthicsReview[]
+  assignments       EthicsReviewAssignment[]
 
   @@index([ethicsApplicationId])
   @@index([status])
   @@map("ethics_protocol_versions")
+}
+
+enum EthicsAssignmentStatus {
+  PENDING // Assigned; the reviewer has not responded
+  ACCEPTED // Accepted with no conflict of interest; review in progress (draft)
+  DECLINED // Declined by the reviewer (reason, conflict of interest)
+  SUBMITTED // Review submitted
+  WITHDRAWN // Withdrawn or reassigned by the research office or Head of Ethics
+}
+
+// An Ethics Reviewer assigned to review one protocol version (#218).
+model EthicsReviewAssignment {
+  id                  String  @id @default(cuid())
+  ethicsApplicationId String
+  versionId           String
+  reviewerId          String
+  assignedById        String?
+
+  status      EthicsAssignmentStatus @default(PENDING)
+  dueDate     DateTime?
+  respondedAt DateTime?
+
+  declineReason      String?  @db.Text
+  conflictOfInterest Boolean? // Declared on accepting or declining
+  conflictDetails    String?  @db.Text
+
+  // Structured review
+  ratings              Json? // { sectionKey: SATISFACTORY | MINOR_CONCERNS | MAJOR_CONCERNS | NOT_APPLICABLE }
+  sectionComments      Json? // { sectionKey: text }
+  recommendation       String? // APPROVE | APPROVE_WITH_CONDITIONS | MINOR_REVISIONS | MAJOR_REVISIONS | REJECT
+  commentsToResearcher String?   @db.Text
+  confidentialComments String?   @db.Text // For the board only; never shown to the researcher
+  draftSavedAt         DateTime?
+  submittedAt          DateTime?
+
+  withdrawnAt    DateTime?
+  withdrawnById  String?
+  withdrawReason String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ethicsApplication EthicsApplication     @relation(fields: [ethicsApplicationId], references: [id], onDelete: Cascade)
+  version           EthicsProtocolVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  reviewer          User                  @relation("EthicsAssignmentReviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  assignedBy        User?                 @relation("EthicsAssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([ethicsApplicationId])
+  @@index([versionId])
+  @@index([reviewerId, status])
+  @@map("ethics_review_assignments")
 }
 
 // Each institution's ethics review routes and version policies.
@@ -2166,6 +2233,7 @@ model Training {
   // Compliance v2: this cohort satisfies a standing requirement
   requirementId String?
   requirement   TrainingRequirement? @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+
   @@index([institutionId, status])
   @@index([status, openToOtherInstitutions])
   @@map("trainings")
@@ -2193,6 +2261,7 @@ model TrainingModule {
   sessions  TrainingSession[]
 
   assessments TrainingAssessment[]
+
   @@map("training_modules")
 }
 
@@ -2259,6 +2328,7 @@ model TrainingRegistration {
   assessmentAttempts TrainingAssessmentAttempt[]
   feedbackResponse TrainingFeedbackResponse?
   complianceExemptions TrainingComplianceExemption[]
+
   @@unique([trainingId, userId])
   @@index([source, dueDate])
   @@map("training_registrations")
@@ -2349,6 +2419,7 @@ model TrainingSession {
   attendance TrainingAttendance[]
 
   facilitators TrainingFacilitator[]
+
   @@index([trainingId, startsAt])
   @@index([moduleId])
   @@map("training_sessions")

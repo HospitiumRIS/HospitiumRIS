@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   CircularProgress,
@@ -30,7 +29,7 @@ import {
   Settings as SettingsIcon,
 } from '@mui/icons-material';
 import PageHeader from '@/components/common/PageHeader';
-import { MAX_STAGES, ROLE_OPTIONS, ROUTE_KEYS, ROUTE_LABELS } from '@/lib/ethics-versions';
+import { MAX_STAGES, ROUTE_KEYS, ROUTE_LABELS, STAGE_TYPES, STAGE_TYPE_LABELS, STAGE_TYPE_ROLES, stageType } from '@/lib/ethics-versions';
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -172,7 +171,9 @@ export default function EthicsWorkflowSettingsPage() {
                         <Stack key={i} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
                           <Box sx={{ width: 28, height: 28, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: alpha(PURPLE, 0.12), color: '#5b3d99', fontWeight: 800, fontSize: '0.85rem' }}>{i + 1}</Box>
                           <TextField size="small" label="Stage" value={s.name} error={!String(s.name || '').trim()} onChange={(e) => setStages(stages.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} sx={{ flex: 1 }} inputProps={{ maxLength: 120 }} />
-                          <Autocomplete freeSolo size="small" options={ROLE_OPTIONS} value={s.role} onInputChange={(_, v) => setStages(stages.map((x, j) => (j === i ? { ...x, role: v } : x)))} renderInput={(params) => <TextField {...params} label="Approver" />} sx={{ width: { xs: '100%', sm: 240 } }} />
+                          <TextField select size="small" label="Who acts" value={stageType(s, routeKey)} onChange={(e) => setStages(stages.map((x, j) => (j === i ? { ...x, type: e.target.value, role: STAGE_TYPE_ROLES[e.target.value] } : x)))} sx={{ width: { xs: '100%', sm: 260 } }}>
+                            {STAGE_TYPES.map((t) => <MenuItem key={t} value={t}>{STAGE_TYPE_LABELS[t]}</MenuItem>)}
+                          </TextField>
                           <Stack direction="row">
                             <Tooltip title="Move up"><span><IconButton size="small" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><UpIcon fontSize="small" /></IconButton></span></Tooltip>
                             <Tooltip title="Move down"><span><IconButton size="small" aria-label="Move down" disabled={i === stages.length - 1} onClick={() => move(i, 1)}><DownIcon fontSize="small" /></IconButton></span></Tooltip>
@@ -182,12 +183,12 @@ export default function EthicsWorkflowSettingsPage() {
                       ))}
                     </Stack>
                     <Stack direction="row" spacing={1} sx={{ mt: 2 }} flexWrap="wrap" useFlexGap alignItems="center">
-                      <Button size="small" startIcon={<AddIcon />} disabled={stages.length >= MAX_STAGES} onClick={() => setStages([...stages, { name: '', role: ROLE_OPTIONS[2] }])} sx={{ ...btn, color: PURPLE }}>Add stage</Button>
+                      <Button size="small" startIcon={<AddIcon />} disabled={stages.length >= MAX_STAGES} onClick={() => setStages([...stages, { name: '', role: STAGE_TYPE_ROLES.BOARD, type: 'BOARD' }])} sx={{ ...btn, color: PURPLE }}>Add stage</Button>
                       <Button size="small" startIcon={<ResetIcon />} disabled={!defaults} onClick={() => setStages(defaults.routes[routeKey].map((x) => ({ ...x })))} sx={{ ...btn, color: '#64748b' }}>Use the default route</Button>
                       {emptyName ? <Typography variant="caption" color="error">Every stage needs a name.</Typography> : null}
                     </Stack>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-                      Approver is a label shown to researchers and reviewers; anyone in your research office can act on the current stage.
+                      Research office stages are decided by your research office. A reviewer stage passes when every assigned Ethics Reviewer has submitted. The Ethics Board verdict is recorded by the Head of Ethics, or by the research office if you have none.
                     </Typography>
                   </Paper>
 

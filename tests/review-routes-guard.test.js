@@ -14,6 +14,8 @@ const ROUTES = {
   'src/app/api/ethics/applications/route.js': 'sessionUser',
   'src/app/api/ethics/applications/[id]/review/route.js': 'sessionUser',
   'src/app/api/ethics/applications/[id]/submit/route.js': 'sessionUser',
+  'src/app/api/ethics/applications/[id]/assignments/route.js': 'sessionUser',
+  'src/app/api/ethics/applications/[id]/assignments/[assignmentId]/route.js': 'sessionUser',
   'src/app/api/grants/applications/route.js': 'sessionUser',
   'src/app/api/grants/applications/[id]/route.js': 'ownApplication(request',
   'src/app/api/grants/applications/[id]/communications/route.js': 'ownApplication(request',
