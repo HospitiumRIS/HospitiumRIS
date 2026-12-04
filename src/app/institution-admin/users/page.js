@@ -44,6 +44,8 @@ import {
   Block as BlockIcon,
   Science as ResearcherIcon,
   AdminPanelSettings as AdminIcon,
+  Gavel as EthicsChairIcon,
+  FactCheck as EthicsReviewerIcon,
   LockReset as LockResetIcon,
   Clear as ClearIcon,
   RestoreFromTrash as RestoreIcon,
@@ -62,6 +64,11 @@ import {
   InstitutionModalHeader,
   InstitutionModalSection,
 } from '../../../components/GlobalAdmin/InstitutionModalShell';
+import {
+  INSTITUTION_MANAGEABLE_ACCOUNT_TYPES,
+  SINGLE_NAME_ACCOUNT_TYPES,
+  accountTypeLabel,
+} from '../../../lib/account-types';
 
 const PURPLE = '#8b6cbc';
 const PURPLE_DARK = '#7a5caa';
@@ -84,10 +91,12 @@ function restorableUntil(userData) {
   return until;
 }
 
-const MANAGEABLE_ACCOUNT_TYPES = [
-  { name: 'RESEARCHER', displayName: 'Researcher' },
-  { name: 'RESEARCH_ADMIN', displayName: 'Research Admin' },
-];
+const MANAGEABLE_ACCOUNT_TYPES = INSTITUTION_MANAGEABLE_ACCOUNT_TYPES.map((name) => ({
+  name,
+  displayName: accountTypeLabel(name),
+}));
+
+const isSingleNameType = (accountType) => SINGLE_NAME_ACCOUNT_TYPES.includes(accountType);
 
 function formatUserName(userData) {
   return [userData?.givenName, userData?.familyName].filter(Boolean).join(' ');
@@ -436,7 +445,7 @@ const UserManagementPage = () => {
 
   const handleSubmitEdit = async () => {
     if (!selectedUser) return;
-    const isResearchAdmin = editForm.accountType === 'RESEARCH_ADMIN';
+    const isResearchAdmin = isSingleNameType(editForm.accountType);
     if (!editForm.givenName.trim()) {
       showAlert(isResearchAdmin ? 'Name is required' : 'First and last name are required', 'error');
       return;
@@ -505,7 +514,7 @@ const UserManagementPage = () => {
 
   const handleSubmitCreate = async () => {
     setCreateError('');
-    const isResearchAdmin = createForm.accountType === 'RESEARCH_ADMIN';
+    const isResearchAdmin = isSingleNameType(createForm.accountType);
     if (!createForm.givenName.trim()) {
       const message = isResearchAdmin ? 'Name is required' : 'First and last name are required';
       setCreateError(message);
@@ -628,10 +637,11 @@ const UserManagementPage = () => {
       RESEARCHER: ResearcherIcon,
       RESEARCH_ADMIN: AdminIcon,
       INSTITUTION_ADMIN: AdminIcon,
+      ETHICS_REVIEWER: EthicsReviewerIcon,
+      ETHICS_CHAIR: EthicsChairIcon,
     };
     const Icon = iconMap[accountType] || ResearcherIcon;
-    const type = MANAGEABLE_ACCOUNT_TYPES.find((item) => item.name === accountType);
-    const label = type?.displayName || accountType.replace(/_/g, ' ');
+    const label = accountTypeLabel(accountType);
 
     return (
       <Chip
@@ -818,6 +828,8 @@ const UserManagementPage = () => {
                   <MenuItem value="">All types</MenuItem>
                   <MenuItem value="RESEARCHER">Researcher</MenuItem>
                   <MenuItem value="RESEARCH_ADMIN">Research Admin</MenuItem>
+                  <MenuItem value="ETHICS_REVIEWER">Ethics Reviewer</MenuItem>
+                  <MenuItem value="ETHICS_CHAIR">Head of Ethics</MenuItem>
                   <MenuItem value="INSTITUTION_ADMIN">Institution Admin</MenuItem>
                 </Select>
               </FormControl>
@@ -1207,7 +1219,7 @@ const UserManagementPage = () => {
         <InstitutionModalBody>
           <InstitutionModalSection title="Profile">
             <Stack spacing={2.5}>
-              {editForm.accountType === 'RESEARCH_ADMIN' ? (
+              {isSingleNameType(editForm.accountType) ? (
                 <TextField
                   fullWidth
                   label="Name"
@@ -1326,7 +1338,7 @@ const UserManagementPage = () => {
                   setCreateForm((prev) => ({
                     ...prev,
                     accountType: nextType,
-                    familyName: nextType === 'RESEARCH_ADMIN' ? '' : prev.familyName,
+                    familyName: isSingleNameType(nextType) ? '' : prev.familyName,
                     orcidId: nextType === 'RESEARCHER' ? prev.orcidId : '',
                   }));
                 }}
@@ -1341,7 +1353,7 @@ const UserManagementPage = () => {
           </InstitutionModalSection>
           <InstitutionModalSection title="Profile">
             <Stack spacing={2.5}>
-              {createForm.accountType === 'RESEARCH_ADMIN' ? (
+              {isSingleNameType(createForm.accountType) ? (
                 <TextField
                   fullWidth
                   required

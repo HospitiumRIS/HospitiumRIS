@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { dashboardRouteFor } from '@/lib/account-types';
 
 const AuthContext = createContext(null);
 
@@ -172,23 +173,8 @@ export const AuthProvider = ({ children }) => {
 
   // Get dashboard route based on user role
   const getDashboardRoute = () => {
-    const role = getUserRole();
-    if (!role) return '/';
-    
-    switch (role) {
-      case 'researcher':
-        return '/researcher';
-      case 'research_admin':
-        return '/institution';
-      case 'foundation_admin':
-        return '/foundation';
-      case 'institution_admin':
-        return '/institution-admin';
-      case 'global_admin':
-        return '/global-admin';
-      default:
-        return '/dashboard';
-    }
+    if (!user?.accountType) return '/';
+    return dashboardRouteFor(user.accountType);
   };
 
   const value = {

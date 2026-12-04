@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { dashboardRouteFor } from '@/lib/account-types';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
 import { logSuccess, logError, logInfo, logApiActivity, getRequestMetadata } from '@/utils/activityLogger';
@@ -270,24 +271,7 @@ export async function GET(request) {
       });
 
       // Determine redirect route based on account type
-      let dashboardRoute = '/dashboard'; // Default fallback
-      switch (existingUser.accountType) {
-        case 'RESEARCHER':
-          dashboardRoute = '/researcher';
-          break;
-        case 'RESEARCH_ADMIN':
-          dashboardRoute = '/institution';
-          break;
-        case 'FOUNDATION_ADMIN':
-          dashboardRoute = '/foundation';
-          break;
-        case 'INSTITUTION_ADMIN':
-          dashboardRoute = '/institution-admin';
-          break;
-        case 'GLOBAL_ADMIN':
-          dashboardRoute = '/global-admin';
-          break;
-      }
+      const dashboardRoute = dashboardRouteFor(existingUser.accountType);
 
       await recordAuthEvent(request, { action: 'LOGIN_SUCCESS', user: existingUser, method: 'orcid' });
 

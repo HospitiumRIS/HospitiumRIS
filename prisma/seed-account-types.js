@@ -87,6 +87,34 @@ async function seedAccountTypes() {
       isActive: true
     },
     {
+      name: 'ETHICS_REVIEWER',
+      displayName: 'Ethics Reviewer',
+      description: 'Ethics committee member who reviews the protocols assigned to them',
+      permissions: JSON.stringify([
+        'view_own_profile',
+        'edit_own_profile',
+        'view_assigned_ethics_protocols',
+        'submit_ethics_reviews'
+      ]),
+      isSystem: true,
+      isActive: true
+    },
+    {
+      name: 'ETHICS_CHAIR',
+      displayName: 'Head of Ethics',
+      description: "Chair of the Ethics Board: sees the institution's ethics protocols, assigns reviewers and records the board verdict",
+      permissions: JSON.stringify([
+        'view_own_profile',
+        'edit_own_profile',
+        'view_institution_ethics_protocols',
+        'assign_ethics_reviewers',
+        'submit_ethics_reviews',
+        'record_ethics_board_verdict'
+      ]),
+      isSystem: true,
+      isActive: true
+    },
+    {
       name: 'GLOBAL_ADMIN',
       displayName: 'Global Admin',
       description: 'System-wide administrators with full access to manage system health and create institution admins',

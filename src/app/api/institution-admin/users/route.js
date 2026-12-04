@@ -10,10 +10,16 @@ import { getPasswordPolicy } from '@/lib/system-settings';
 import { normalizeOrcid } from '@/lib/orcid';
 import { anonymizeExpiredDeletedUsers } from '@/lib/user-lifecycle';
 import { withAdminAudit } from '@/lib/ops/audit';
+import {
+  INSTITUTION_LISTED_ACCOUNT_TYPES,
+  INSTITUTION_MANAGEABLE_ACCOUNT_TYPES,
+  SINGLE_NAME_ACCOUNT_TYPES,
+  accountTypeLabel,
+} from '@/lib/account-types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MANAGEABLE_ACCOUNT_TYPES = ['RESEARCHER', 'RESEARCH_ADMIN'];
-const LIST_ACCOUNT_TYPES = ['RESEARCHER', 'RESEARCH_ADMIN', 'INSTITUTION_ADMIN'];
+const MANAGEABLE_ACCOUNT_TYPES = INSTITUTION_MANAGEABLE_ACCOUNT_TYPES;
+const LIST_ACCOUNT_TYPES = INSTITUTION_LISTED_ACCOUNT_TYPES;
 
 function serializeUser(user) {
   return {
@@ -133,11 +139,23 @@ export async function GET(request) {
       if (key in byStatus) byStatus[key] = countOf(row);
     }
 
-    const byAccountType = { researcher: 0, researchAdmin: 0, institutionAdmin: 0 };
+    const byAccountType = {
+      researcher: 0,
+      researchAdmin: 0,
+      ethicsReviewer: 0,
+      ethicsChair: 0,
+      institutionAdmin: 0,
+    };
+    const typeKeys = {
+      RESEARCHER: 'researcher',
+      RESEARCH_ADMIN: 'researchAdmin',
+      ETHICS_REVIEWER: 'ethicsReviewer',
+      ETHICS_CHAIR: 'ethicsChair',
+      INSTITUTION_ADMIN: 'institutionAdmin',
+    };
     for (const row of typeGroups) {
-      if (row.accountType === 'RESEARCHER') byAccountType.researcher = countOf(row);
-      if (row.accountType === 'RESEARCH_ADMIN') byAccountType.researchAdmin = countOf(row);
-      if (row.accountType === 'INSTITUTION_ADMIN') byAccountType.institutionAdmin = countOf(row);
+      const key = typeKeys[row.accountType];
+      if (key) byAccountType[key] = countOf(row);
     }
 
     return NextResponse.json({
@@ -187,7 +205,7 @@ async function handlePOST(request) {
       );
     }
 
-    if (accountType === 'RESEARCHER' && !familyName) {
+    if (!SINGLE_NAME_ACCOUNT_TYPES.includes(accountType) && !familyName) {
       return NextResponse.json(
         { success: false, message: 'First name, last name, email, and password are required' },
         { status: 400 }
@@ -208,7 +226,10 @@ async function handlePOST(request) {
 
     if (!MANAGEABLE_ACCOUNT_TYPES.includes(accountType)) {
       return NextResponse.json(
-        { success: false, message: 'Account type must be Researcher or Research Admin' },
+        {
+          success: false,
+          message: `Account type must be one of: ${MANAGEABLE_ACCOUNT_TYPES.map(accountTypeLabel).join(', ')}`,
+        },
         { status: 400 }
       );
     }
