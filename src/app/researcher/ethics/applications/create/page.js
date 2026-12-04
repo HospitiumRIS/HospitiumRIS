@@ -19,6 +19,7 @@ import FileUploadZone from '../../../../../components/common/FileUploadZone';
 import OrcidSearchModal from './components/OrcidSearchModal';
 import { useAuth } from '../../../../../components/AuthProvider';
 import { useTranslation } from 'react-i18next';
+import { VULNERABLE_OTHER } from '@/lib/ethics-form';
 
 const steps = [
   { label: 'Overview', title: 'Project overview', hint: 'Title, lay summary, aims, and significance' },
@@ -88,7 +89,7 @@ const researchTypes = [
 
 const vulnerablePopulations = [
   'Children (under 18)', 'Pregnant Women', 'Prisoners', 'Mentally Disabled Persons',
-  'Economically Disadvantaged', 'Educationally Disadvantaged', 'None'
+  'Economically Disadvantaged', 'Educationally Disadvantaged', VULNERABLE_OTHER, 'None'
 ];
 
 export default function CreateEthicsApplicationPage() {
@@ -516,7 +517,7 @@ export default function CreateEthicsApplicationPage() {
               </Box>
             </Box>
             <RichTextEditor label="Data Storage Security" value={formData.dataStorageSecurity} onChange={handleChange('dataStorageSecurity')}
-              placeholder="Describe security measures (encryption, password protection, access controls)"
+              placeholder="Describe security measures (encryption, access controls, secure storage)"
               helperText="Explain how data will be protected from unauthorized access" required minRows={3} />
             <RichTextEditor label="Data Disposal Protocol" value={formData.dataDisposalProtocol} onChange={handleChange('dataDisposalProtocol')}
               placeholder="Describe protocols for the eventual destruction of sensitive records"

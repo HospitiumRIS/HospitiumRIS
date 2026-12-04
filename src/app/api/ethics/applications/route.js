@@ -7,6 +7,7 @@ import { userInstitutionId } from '@/lib/proposals/scope';
 import { getWorkflowForInstitution } from '@/lib/ethics-versions-server';
 import { protocolSummary } from '@/lib/ethics-versions';
 import { resolveTenantId } from '@/lib/tenant';
+import { resolvePrincipalInvestigator, involvesVulnerableGroups } from '@/lib/ethics-form';
 
 const VERSION_LIST_SELECT = {
   id: true, kind: true, status: true, versionMajor: true, versionMinor: true, renewalSeq: true,
@@ -111,7 +112,7 @@ export async function POST(request) {
       data: {
         userId: auth.user.id,
         title: data.title || '',
-        principalInvestigator: data.principalInvestigator || data.piOption === 'useProfile' ? 'Current User' : '',
+        principalInvestigator: resolvePrincipalInvestigator(data, auth.user),
         principalInvestigatorId: data.principalInvestigatorId,
         department: data.piDepartment || 'Not specified',
         researchType: data.researchType || 'Not specified',
@@ -129,7 +130,7 @@ export async function POST(request) {
         inclusionCriteria: data.inclusionCriteria || null,
         exclusionCriteria: data.exclusionCriteria || null,
         recruitmentMethod: data.recruitmentStrategy || null,
-        vulnerablePopulations: data.vulnerablePopulations?.length > 0 && !data.vulnerablePopulations.includes('None'),
+        vulnerablePopulations: involvesVulnerableGroups(data.vulnerablePopulations),
         vulnerablePopulationDesc: data.vulnerableGroupJustification || null,
         
         // Risk assessment

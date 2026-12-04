@@ -1,8 +1,8 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { useImageIntegrityStorage, previewUrlForCase } from '../src/lib/image-integrity-files.js';
+import { isImageIntegrityStorageEnabled, previewUrlForCase } from '../src/lib/image-integrity-files.js';
 
-describe('useImageIntegrityStorage', () => {
+describe('isImageIntegrityStorageEnabled', () => {
   const orig = { ...process.env };
 
   beforeEach(() => {
@@ -15,12 +15,12 @@ describe('useImageIntegrityStorage', () => {
   });
 
   it('defaults to legacy local disk', () => {
-    assert.equal(useImageIntegrityStorage(), false);
+    assert.equal(isImageIntegrityStorageEnabled(), false);
   });
 
   it('enables when R2 driver set', () => {
     process.env.STORAGE_DRIVER = 'r2';
-    assert.equal(useImageIntegrityStorage(), true);
+    assert.equal(isImageIntegrityStorageEnabled(), true);
   });
 });
 

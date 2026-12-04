@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import prisma from '../src/lib/prisma.js';
 import { canReadTrainingMaterial, canReadTrainingCertificate } from '../src/lib/training-access.js';
 
 describe('canReadTrainingMaterial', () => {
@@ -14,7 +15,15 @@ describe('canReadTrainingMaterial', () => {
   it('denies registered-only materials without registration', async () => {
     const user = { id: 'u1', accountType: 'RESEARCHER', secondaryInstitutionId: 'inst-a' };
     const material = { trainingId: 't1', accessLevel: 'REGISTERED_ONLY', training };
-    assert.equal(await canReadTrainingMaterial(user, material), false);
+    // No registration on file (stubbed so the test needs no database).
+    const delegate = prisma.trainingRegistration;
+    const original = delegate.findUnique;
+    delegate.findUnique = async () => null;
+    try {
+      assert.equal(await canReadTrainingMaterial(user, material), false);
+    } finally {
+      delegate.findUnique = original;
+    }
   });
 });
 

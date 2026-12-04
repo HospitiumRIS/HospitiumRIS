@@ -1,8 +1,8 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { useLogoStorage, parseStoredLogo } from '../src/lib/institution-logo.js';
+import { isLogoStorageEnabled, parseStoredLogo } from '../src/lib/institution-logo.js';
 
-describe('useLogoStorage', () => {
+describe('isLogoStorageEnabled', () => {
   const orig = { ...process.env };
 
   beforeEach(() => {
@@ -15,12 +15,12 @@ describe('useLogoStorage', () => {
   });
 
   it('defaults to legacy local disk', () => {
-    assert.equal(useLogoStorage(), false);
+    assert.equal(isLogoStorageEnabled(), false);
   });
 
   it('enables when R2 driver set', () => {
     process.env.STORAGE_DRIVER = 'r2';
-    assert.equal(useLogoStorage(), true);
+    assert.equal(isLogoStorageEnabled(), true);
   });
 });
 

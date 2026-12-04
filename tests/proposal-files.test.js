@@ -4,7 +4,7 @@ import {
   validateProposalDocument,
   buildProposalFileMeta,
   canAccessProposal,
-  useProposalStorage,
+  isProposalStorageEnabled,
   proposalDocumentDisplayUrl,
 } from '../src/lib/proposal-files.js';
 
@@ -34,7 +34,7 @@ describe('buildProposalFileMeta', () => {
   });
 });
 
-describe('useProposalStorage', () => {
+describe('isProposalStorageEnabled', () => {
   const orig = { ...process.env };
 
   afterEach(() => {
@@ -43,7 +43,7 @@ describe('useProposalStorage', () => {
 
   it('enables when R2 driver set', () => {
     process.env.STORAGE_DRIVER = 'r2';
-    assert.equal(useProposalStorage(), true);
+    assert.equal(isProposalStorageEnabled(), true);
   });
 });
 
