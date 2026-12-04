@@ -132,7 +132,7 @@ export default function EthicsWorkflowSettingsPage() {
         icon={<SettingsIcon sx={{ fontSize: 32 }} />}
         breadcrumbs={[
           { label: 'Home', icon: <HomeIcon sx={{ fontSize: 16 }} />, path: '/institution' },
-          { label: 'Ethics review', path: '/institution/ethics/review' },
+          { label: 'Administration' },
         ]}
         actionButton={(
           <Stack direction="row" spacing={1}>

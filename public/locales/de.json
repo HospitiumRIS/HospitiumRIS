@@ -2261,7 +2261,8 @@
     "writing_phase": "SCHREIBPHASE",
     "writing_tracker": "SCHREIBVERFOLGUNG",
     "ethics": "ETHIK",
-    "projects_finance": "PROJEKTE & FINANZEN"
+    "projects_finance": "PROJEKTE & FINANZEN",
+    "ethics_administration": "ETHIK"
   },
   "news_page": {
     "article_tcc": {
