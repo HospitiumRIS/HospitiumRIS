@@ -32,7 +32,9 @@ import SearchResultsDialog from '../SearchResultsDialog';
 import PublicationPreviewDialog from '../PublicationPreviewDialog';
 import { searchResearch4Life, getResearch4LifePartners } from '../../../services/research4lifeService';
 
-const Research4LifeImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromPublications } from '../../../lib/import-summary';
+
+const Research4LifeImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPartner, setSelectedPartner] = useState('');
@@ -132,6 +134,7 @@ const Research4LifeImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
         setPreviewDialogOpen(false);
         setResultsDialogOpen(false);
         setImporting(false);
+        onImportComplete?.(summaryFromPublications({ skipped: [publication] }, { source: 'Research4Life' }));
         return;
       }
 
@@ -205,7 +208,7 @@ const Research4LifeImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
       
       // Convert to format expected by ImportResults and notify parent
-      onImportSuccess([publication]);
+      onImportComplete?.(summaryFromPublications({ added: [{ ...publication, id: importedPublicationId || publication.id }] }, { source: 'Research4Life' }));
       
       // Close dialogs
       setPreviewDialogOpen(false);
@@ -221,7 +224,7 @@ const Research4LifeImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setImporting(false);
     }
-  }, [onImportSuccess, t]);
+  }, [onImportComplete, t]);
 
   const handleCloseResults = useCallback(() => {
     setResultsDialogOpen(false);

@@ -16,7 +16,9 @@ import {
   CheckCircle as CheckIcon
 } from '@mui/icons-material';
 
-const EndNoteImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromResponse } from '../../../lib/import-summary';
+
+const EndNoteImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [fileName, setFileName] = useState('');
@@ -366,6 +368,7 @@ const EndNoteImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
 
       const data = await response.json();
+      onImportComplete?.(summaryFromResponse(data, { source: 'EndNote', sent: selectedPubs }));
 
       if (data.success) {
         let message = t('import_tabs.import_success', { imported: data.imported, total: data.total });
@@ -397,7 +400,7 @@ const EndNoteImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setLoading(false);
     }
-  }, [parsedEntries, selectedEntries, t]);
+  }, [parsedEntries, selectedEntries, t, onImportComplete]);
 
   // Toggle entry selection
   const handleToggleEntry = useCallback((entryId) => {

@@ -18,7 +18,9 @@ import {
   TableChart as CsvIcon
 } from '@mui/icons-material';
 
-const MendeleyImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromResponse } from '../../../lib/import-summary';
+
+const MendeleyImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -416,6 +418,7 @@ const MendeleyImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
 
       const data = await response.json();
+      onImportComplete?.(summaryFromResponse(data, { source: 'Mendeley', sent: selectedPubs }));
 
       if (data.success) {
         let message = t('import_tabs.import_success', { imported: data.imported, total: data.total });
@@ -447,7 +450,7 @@ const MendeleyImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setLoading(false);
     }
-  }, [parsedEntries, selectedEntries, t]);
+  }, [parsedEntries, selectedEntries, t, onImportComplete]);
 
   // Toggle entry selection
   const handleToggleEntry = useCallback((entryId) => {

@@ -18,7 +18,9 @@ import SearchResultsDialog from '../SearchResultsDialog';
 import PublicationPreviewDialog from '../PublicationPreviewDialog';
 import { importFromOpenAlex } from '../../../services/openAlexService';
 
-const OpenAlexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromPublications } from '../../../lib/import-summary';
+
+const OpenAlexImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [keywords, setKeywords] = useState('');
@@ -132,6 +134,7 @@ const OpenAlexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
         setPreviewDialogOpen(false);
         setResultsDialogOpen(false);
         setImporting(false);
+        onImportComplete?.(summaryFromPublications({ skipped: [publication] }, { source: 'OpenAlex' }));
         return;
       }
 
@@ -205,7 +208,7 @@ const OpenAlexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
       
       // Convert to format expected by ImportResults and notify parent
-      onImportSuccess([publication]);
+      onImportComplete?.(summaryFromPublications({ added: [{ ...publication, id: importedPublicationId || publication.id }] }, { source: 'OpenAlex' }));
       
       // Close dialogs
       setPreviewDialogOpen(false);
@@ -221,7 +224,7 @@ const OpenAlexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setImporting(false);
     }
-  }, [onImportSuccess]);
+  }, [onImportComplete]);
 
   const handleKeyPress = useCallback((event) => {
     if (event.key === 'Enter' && !loading) {
