@@ -1200,6 +1200,11 @@ model Proposal {
   impactStatement   String?
   disseminationPlan String?
 
+  // Institution questions (#228): the questions this proposal was asked (snapshot taken
+  // while it is a draft, kept once submitted) and the researcher's answers.
+  customQuestions Json?
+  customAnswers   Json?
+
   // File uploads (stored as JSON with file metadata)
   ethicsDocuments    Json[] // Array of file metadata objects
   dataManagementPlan Json[] // Array of file metadata objects
@@ -1619,6 +1624,18 @@ model EthicsWorkflowConfig {
   updatedAt     DateTime @updatedAt
 
   @@map("ethics_workflow_configs")
+}
+
+// Each institution's own questions on project proposals (#228).
+model ProposalFormConfig {
+  id            String   @id @default(cuid())
+  institutionId String   @unique
+  questions     Json     @default("[]") // [{ id, label, help, type, required, options, followUp }]
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("proposal_form_configs")
 }
 
 // Junction table for Proposal-Ethics linking

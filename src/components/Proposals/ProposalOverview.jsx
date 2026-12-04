@@ -37,6 +37,7 @@ import ProgressFlow from './ProgressFlow';
 import ProposalDocumentPreviewModal from './ProposalDocumentPreviewModal';
 import ProposalReviewStatus from './ProposalReviewStatus';
 import ResearcherPanel from './ResearcherPanel';
+import { ProposalAnswers } from './ProposalQuestions';
 import { PROPOSAL_STATUS_TONE } from './ProposalStatusCell';
 import { deliverableFlow, durationMonths, flowSummary, lifecycle, milestoneFlow, timeElapsed } from '@/lib/proposal-progress';
 import { isEmptyHtml } from '@/lib/safe-html';
@@ -314,6 +315,8 @@ export default function ProposalOverview({
               </>
             ) : <Typography variant="body2" color="text.secondary">No study description yet.</Typography>}
           </Paper>
+
+          <ProposalAnswers proposal={proposal} onPreview={setPreview} />
 
           <ProgressFlow title="Milestones" icon={<MilestoneIcon fontSize="small" />} kind="milestone" items={milestones} emptyText="No milestones planned." />
           <ProgressFlow

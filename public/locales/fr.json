@@ -2190,7 +2190,9 @@
     "budget_expenses": "Budget et dépenses",
     "budget_expenses_desc": "Budgets, dépenses, demandes de remboursement et analyse du financement",
     "ethics_settings": "Paramètres du circuit éthique",
-    "ethics_settings_desc": "Étapes d'examen et approbateurs par type de modification, et règles de versions"
+    "ethics_settings_desc": "Étapes d'examen et approbateurs par type de modification, et règles de versions",
+    "proposal_form": "Formulaire de proposition",
+    "proposal_form_desc": "Les questions propres à votre établissement sur les propositions de projet"
   },
   "logs_page": {
     "date_range": "Période",

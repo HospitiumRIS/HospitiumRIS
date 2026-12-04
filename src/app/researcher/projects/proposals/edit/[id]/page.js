@@ -72,6 +72,7 @@ import PageHeader from '../../../../../../components/common/PageHeader';
 import { useAuth } from '../../../../../../components/AuthProvider';
 import OrcidSearchModal from '../../create/components/OrcidSearchModal';
 import { useTranslation } from 'react-i18next';
+import { ProposalQuestionFields } from '../../../../../../components/Proposals/ProposalQuestions';
 
 const RESEARCH_FIELDS = [
   'Cardiology',
@@ -257,8 +258,12 @@ const EditProposalPage = () => {
     // Step 7: Proposal Summary
     linkedCollaborativeProposals: [],
     impactStatement: '',
-    disseminationPlan: ''
+    disseminationPlan: '',
+
+    // Institution questions (#228)
+    customAnswers: {}
   });
+  const [institutionQuestions, setInstitutionQuestions] = useState({ questions: [], institutionName: null });
 
   // Load proposal data
   useEffect(() => {
@@ -324,7 +329,16 @@ const EditProposalPage = () => {
             
             linkedCollaborativeProposals: [], // Will be loaded separately if needed
             impactStatement: proposal.impactStatement || '',
-            disseminationPlan: proposal.disseminationPlan || ''
+            disseminationPlan: proposal.disseminationPlan || '',
+            customAnswers: proposal.customAnswers && typeof proposal.customAnswers === 'object' ? proposal.customAnswers : {}
+          });
+
+          // Institution questions (#228): drafts get the current set; a proposal returned for
+          // revisions keeps the questions it was first asked.
+          const qRes = await fetch('/api/proposals/questions').then((r) => r.json()).catch(() => null);
+          setInstitutionQuestions({
+            questions: proposal.status !== 'DRAFT' && Array.isArray(proposal.customQuestions) ? proposal.customQuestions : (qRes?.questions || []),
+            institutionName: qRes?.institutionName || null,
           });
         } else {
           throw new Error(data.error || 'Failed to load proposal');
@@ -421,7 +435,12 @@ const EditProposalPage = () => {
         status: 'DRAFT'
       };
 
+      proposalData.customAnswers = Object.fromEntries(Object.entries(formData.customAnswers || {})
+        .filter(([, v]) => !(v instanceof File)));
       submitData.append('proposalData', JSON.stringify(proposalData));
+      Object.entries(formData.customAnswers || {}).forEach(([qid, v]) => {
+        if (v instanceof File) submitData.append(`customFile_${qid}`, v);
+      });
 
       // Add file uploads
       formData.ethicsDocuments.forEach((file) => {
@@ -2006,6 +2025,17 @@ const EditProposalPage = () => {
             <Typography variant="h6" sx={{ mb: 3, fontWeight: 600, color: '#2D3748' }}>
               Proposal Summary
             </Typography>
+
+            {institutionQuestions.questions.length ? (
+              <Box sx={{ mb: 3 }}>
+                <ProposalQuestionFields
+                  questions={institutionQuestions.questions}
+                  institutionName={institutionQuestions.institutionName}
+                  answers={formData.customAnswers || {}}
+                  onChange={(next) => setFormData((prev) => ({ ...prev, customAnswers: next }))}
+                />
+              </Box>
+            ) : null}
             
             <Paper sx={{ p: 3, mb: 3, borderRadius: 3, border: '1px solid rgba(139, 108, 188, 0.12)' }}>
               <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600, color: '#8b6cbc' }}>

@@ -2190,7 +2190,9 @@
     "budget_expenses": "预算与支出",
     "budget_expenses_desc": "预算、支出、报销申请和资助分析",
     "ethics_settings": "Ethics workflow settings",
-    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies"
+    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies",
+    "proposal_form": "提案表单",
+    "proposal_form_desc": "贵机构针对项目提案的自定义问题"
   },
   "logs_page": {
     "date_range": "日期范围",

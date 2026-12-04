@@ -2190,7 +2190,9 @@
     "budget_expenses": "Budget & expenses",
     "budget_expenses_desc": "Budgets, spending, expense claims and funding analytics",
     "ethics_settings": "Ethics workflow settings",
-    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies"
+    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies",
+    "proposal_form": "प्रस्ताव फ़ॉर्म",
+    "proposal_form_desc": "परियोजना प्रस्तावों पर आपके संस्थान के अपने प्रश्न"
   },
   "logs_page": {
     "date_range": "तिथि सीमा",

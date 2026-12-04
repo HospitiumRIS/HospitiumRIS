@@ -11,6 +11,8 @@ import {
 } from '../../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields, readProposalBudgetFields } from '../../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../lib/proposal-review-pipeline.js';
+import { answersErrorBody, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
+import { userInstitutionId } from '../../../../lib/proposals/scope.js';
 
 const prisma = new PrismaClient();
 
@@ -326,6 +328,20 @@ export async function PUT(request, { params }) {
 
         const entityTenantId = await resolveProposalTenantId(existingProposal);
 
+        // Institution questions (#228): check before saving anything, then save the answers.
+        const nextStatus = nextStatusForPut(auth.user, existingProposal, proposalData.status);
+        const answerArgs = {
+            proposal: existingProposal,
+            institutionId: existingProposal.institutionId || userInstitutionId(auth.user),
+            status: nextStatus,
+            body: proposalData,
+            formData,
+        };
+        const precheck = await prepareProposalAnswers(prisma, answerArgs);
+        if (precheck.errors) {
+            return NextResponse.json(answersErrorBody(precheck.errors), { status: 400 });
+        }
+
         for (const { key, formField, prefix } of fileGroups) {
             for (const file of formData.getAll(formField)) {
                 if (!file || !file.size) continue;
@@ -370,9 +386,16 @@ export async function PUT(request, { params }) {
             ethicsCommittee: proposalData.ethicsCommittee,
             approvalDate: proposalData.approvalDate ? new Date(proposalData.approvalDate) : null,
             publicationRelevance: proposalData.publicationRelevance,
-            status: nextStatusForPut(auth.user, existingProposal, proposalData.status),
+            status: nextStatus,
             updatedAt: new Date()
         };
+
+        try {
+            const answers = await prepareProposalAnswers(prisma, { ...answerArgs, user: auth.user, proposalId: id, entityTenantId });
+            Object.assign(updateData, answers.data);
+        } catch (err) {
+            return NextResponse.json({ error: err.message || 'Invalid file' }, { status: 400 });
+        }
 
         // Add file data only if there are files to add
         if (uploadedFiles.ethicsDocuments.length > 0) {
@@ -449,7 +472,8 @@ export async function PUT(request, { params }) {
                 id: updatedProposal.id,
                 title: updatedProposal.title,
                 status: updatedProposal.status,
-                updatedAt: updatedProposal.updatedAt
+                updatedAt: updatedProposal.updatedAt,
+                customAnswers: updatedProposal.customAnswers || null
             },
             message: 'Proposal updated successfully'
         });

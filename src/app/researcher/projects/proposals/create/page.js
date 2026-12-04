@@ -88,6 +88,8 @@ import PageHeader from '../../../../../components/common/PageHeader';
 import { useAuth } from '../../../../../components/AuthProvider';
 import TipTapEditor from '../../../../../components/common/TipTapEditor';
 import { useTranslation } from 'react-i18next';
+import { ProposalQuestionFields } from '../../../../../components/Proposals/ProposalQuestions';
+import { validateAnswers } from '../../../../../lib/proposal-questions';
 
 const RESEARCH_FIELDS = [
   'Cardiology',
@@ -331,8 +333,14 @@ const buildProposalSubmitData = (formData, user, status) => {
     linkedCollaborativeProposals: formData.linkedCollaborativeProposals,
     impactStatement: formData.impactStatement,
     disseminationPlan: formData.disseminationPlan,
+    // Institution questions (#228): a file chosen in the browser is sent as customFile_<id>.
+    customAnswers: Object.fromEntries(Object.entries(formData.customAnswers || {})
+      .filter(([, v]) => !(v instanceof File))),
     status,
   }));
+  Object.entries(formData.customAnswers || {}).forEach(([qid, v]) => {
+    if (v instanceof File) submitData.append(`customFile_${qid}`, v);
+  });
   appendProposalFiles(submitData, 'ethicsDocuments', formData.ethicsDocuments);
   appendProposalFiles(submitData, 'dataManagementPlan', formData.dataManagementPlan);
   appendProposalFiles(submitData, 'otherRelatedFiles', formData.otherRelatedFiles);
@@ -451,6 +459,21 @@ const CreateProposalPage = () => {
     setMounted(true);
   }, []);
 
+  // The institution's own questions (#228), asked in the Review step.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/proposals/questions', { credentials: 'include' })
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled || !json?.success) return;
+        setInstitutionQuestions((prev) => (prev.snapshot
+          ? { ...prev, institutionName: json.institutionName }
+          : { questions: json.questions || [], institutionName: json.institutionName, loaded: true }));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   // Load existing proposal if ID is provided in URL
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -559,10 +582,16 @@ const CreateProposalPage = () => {
           collaborativeProposalSearch: '',
           impactStatement: proposal.impactStatement || '',
           disseminationPlan: proposal.disseminationPlan || '',
+
+          customAnswers: proposal.customAnswers && typeof proposal.customAnswers === 'object' ? proposal.customAnswers : {},
           
           // Status
           status: proposal.status || 'Draft'
         };
+        // A proposal returned for revisions keeps the questions it was first asked (#228).
+        if (proposal.status !== 'DRAFT' && Array.isArray(proposal.customQuestions)) {
+          setInstitutionQuestions((prev) => ({ ...prev, questions: proposal.customQuestions, snapshot: true, loaded: true }));
+        }
 
         setFormData(loadedForm);
         formDataRef.current = loadedForm;
@@ -646,10 +675,15 @@ const CreateProposalPage = () => {
     collaborativeProposalSearch: '',
     impactStatement: '',
     disseminationPlan: '',
+
+    // Institution questions (#228)
+    customAnswers: {},
     
     // Status
     status: 'Draft'
   });
+  const [institutionQuestions, setInstitutionQuestions] = useState({ questions: [], institutionName: null, loaded: false });
+  const [questionErrors, setQuestionErrors] = useState({});
 
   // Track changes to form data
   useEffect(() => {
@@ -878,8 +912,18 @@ const CreateProposalPage = () => {
       setProposalId(result.proposal.id);
     }
 
+    // Files picked for institution questions are now stored: keep what the server saved (#228).
+    let savedForm = currentForm;
+    const savedAnswers = result.proposal?.customAnswers;
+    if (savedAnswers && Object.values(currentForm.customAnswers || {}).some((v) => v instanceof File)) {
+      const merged = { ...(currentForm.customAnswers || {}) };
+      Object.keys(merged).forEach((k) => { if (merged[k] instanceof File && savedAnswers[k]) merged[k] = savedAnswers[k]; });
+      savedForm = { ...currentForm, customAnswers: merged };
+      setFormData((prev) => ({ ...prev, customAnswers: merged }));
+    }
+
     hasUnsavedChangesRef.current = false;
-    setLastSavedData({ ...currentForm });
+    setLastSavedData({ ...savedForm });
     setHasUnsavedChanges(false);
 
     if (showNotification) {
@@ -1123,6 +1167,17 @@ const CreateProposalPage = () => {
 
   // Proposal submission handler
   const handleSubmitProposal = async () => {
+    // Required institution questions (#228); a file picked but not yet saved counts as answered.
+    const asSaved = Object.fromEntries(Object.entries(formData.customAnswers || {})
+      .map(([k, v]) => [k, v instanceof File ? { fileName: v.name } : v]));
+    const questionCheck = validateAnswers(institutionQuestions.questions || [], asSaved);
+    if (!questionCheck.ok) {
+      setQuestionErrors(Object.fromEntries(questionCheck.errors.map((e) => [e.id, e.message])));
+      setActiveStep(steps.length - 1);
+      setSnackbar({ open: true, message: `Answer the institution's questions before submitting (${questionCheck.errors.length} missing).`, severity: 'warning' });
+      return;
+    }
+    setQuestionErrors({});
     setLoading(true);
     setError(null);
 
@@ -2914,6 +2969,21 @@ const CreateProposalPage = () => {
         return (
           <Box>
             <StepIntro index={7} title="Proposal summary" hint="Check details, then submit" />
+
+            {institutionQuestions.questions?.length ? (
+              <Box sx={{ mb: 3 }}>
+                <ProposalQuestionFields
+                  questions={institutionQuestions.questions}
+                  institutionName={institutionQuestions.institutionName}
+                  answers={formData.customAnswers || {}}
+                  errors={questionErrors}
+                  onChange={(next) => {
+                    setFormData((prev) => ({ ...prev, customAnswers: next }));
+                    if (Object.keys(questionErrors).length) setQuestionErrors({});
+                  }}
+                />
+              </Box>
+            ) : null}
 
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {[

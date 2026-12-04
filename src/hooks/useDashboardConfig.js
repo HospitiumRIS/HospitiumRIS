@@ -174,6 +174,12 @@ function buildInstitutionConfig(t) {
           category(t, 'nav_categories.review_automation', [
             item(t, 'institution_nav.auto_review', 'institution_nav.auto_review_desc', '/institution/administration/auto-review', <SettingsIcon sx={ICON_SM} />),
           ]),
+          category(t, 'nav_categories.proposals', [
+            item(t, 'institution_nav.proposal_form', 'institution_nav.proposal_form_desc', '/institution/administration/proposal-form', <SettingsIcon sx={ICON_SM} />, {
+              labelDefault: 'Proposal form',
+              descDefault: "Your institution's own questions on project proposals",
+            }),
+          ]),
           category(t, 'nav_categories.ethics_administration', [
             item(t, 'institution_nav.ethics_settings', 'institution_nav.ethics_settings_desc', '/institution/ethics/settings', <SettingsIcon sx={ICON_SM} />, {
               labelDefault: 'Ethics workflow settings',
