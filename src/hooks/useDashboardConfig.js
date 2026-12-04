@@ -110,6 +110,8 @@ function buildInstitutionConfig(t) {
       },
       {
         key: 'ethics',
+        // Shown when the institution has the Projects module on (ethics used to live there).
+        module: 'projects',
         label: t('institution.ethics', 'Ethics'),
         categories: [
           category(t, 'nav_categories.ethics', [
@@ -384,7 +386,7 @@ export function useDashboardConfig() {
       config = {
         ...config,
         menuItems: config.menuItems.filter(
-          (item) => !item.key || user.enabledModules.includes(item.key)
+          (item) => !item.key || user.enabledModules.includes(item.module || item.key)
         ),
       };
     }
