@@ -211,6 +211,7 @@ export default function EditEthicsApplicationPage() {
   const [coInvSearchModalOpen, setCoInvSearchModalOpen] = useState(false);
   const [autoSaving, setAutoSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
+  const [revisionResponse, setRevisionResponse] = useState('');
 
   const [formData, setFormData] = useState({
     title: '', laySummary: '', researchAims: '',
@@ -464,11 +465,20 @@ export default function EditEthicsApplicationPage() {
         setError(saveData.error || 'Failed to save application');
         return;
       }
-      const submitResponse = await fetch(`/api/ethics/applications/${id}/submit`, { method: 'POST' });
+      if (application?.status === 'REVISION_REQUESTED' && !revisionResponse.trim()) {
+        setError('Write a short response to the committee before resubmitting.');
+        return;
+      }
+      const submitResponse = await fetch(`/api/ethics/applications/${id}/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ response: revisionResponse }),
+      });
+      const submitData = await submitResponse.json().catch(() => ({}));
       if (submitResponse.ok) {
-        router.push('/researcher/ethics/applications');
+        router.push(`/researcher/ethics/applications/view/${id}`);
       } else {
-        setError('Failed to submit application for review');
+        setError(submitData.error || 'Failed to submit application for review');
       }
     } catch {
       setError('An error occurred while submitting the application');
@@ -1026,7 +1036,28 @@ export default function EditEthicsApplicationPage() {
             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Revision Requested</Typography>
             <Typography variant="body2">
               The ethics committee has requested revisions to this application. Please address the reviewer feedback before resubmitting.
+              Your resubmission becomes a new version; the version they reviewed is kept as it was.
             </Typography>
+            {(() => {
+              const returned = (application.versions || []).filter((v) => v.status === 'RETURNED').pop();
+              return returned?.decisionComment ? (
+                <Box sx={{ mt: 1.5, p: 1.5, bgcolor: 'white', borderRadius: 1.5, borderLeft: '3px solid #ef4444' }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>Committee comments</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{returned.decisionComment}</Typography>
+                </Box>
+              ) : null;
+            })()}
+            <TextField
+              label="Your response to the committee"
+              placeholder="Explain what you changed and where"
+              value={revisionResponse}
+              onChange={(e) => setRevisionResponse(e.target.value)}
+              multiline
+              minRows={3}
+              fullWidth
+              required
+              sx={{ mt: 1.5, bgcolor: 'white' }}
+            />
           </Alert>
         )}
 
