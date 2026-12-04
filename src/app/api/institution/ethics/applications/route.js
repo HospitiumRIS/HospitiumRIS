@@ -24,6 +24,7 @@ export async function GET(request) {
             riskLevel: true, status: true, referenceNumber: true, committeeName: true, source: true,
             submittedDate: true, approvalDate: true, expiryDate: true, createdAt: true, updatedAt: true,
             _count: { select: { linkedProposals: true } },
+            versions: { select: { id: true, kind: true, status: true, versionMajor: true, versionMinor: true, renewalSeq: true, stages: true, submittedAt: true, createdAt: true } },
           },
           orderBy: { updatedAt: 'desc' },
         })

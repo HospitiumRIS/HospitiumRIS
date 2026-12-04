@@ -3,6 +3,8 @@
  * export rows for the research office. Pure: no database.
  */
 
+import { KIND_LABELS, currentStageIndex, inForceLabel, openVersion, returnedVersion, versionLabel } from './ethics-versions.js';
+
 const DAY = 24 * 60 * 60 * 1000;
 export const EXPIRING_DAYS = 60;
 
@@ -21,7 +23,7 @@ export const ETHICS_STATUS_LABELS = {
 /** Register tabs and which statuses (or expiry rules) they hold. */
 export const ETHICS_TABS = [
   { key: 'all', label: 'All' },
-  { key: 'to_review', label: 'To review', statuses: ['SUBMITTED', 'UNDER_REVIEW'] },
+  { key: 'to_review', label: 'To review', statuses: ['SUBMITTED', 'UNDER_REVIEW'], openVersion: true },
   { key: 'approved', label: 'Approved', statuses: ['APPROVED', 'CONDITIONAL_APPROVAL'] },
   { key: 'expiring', label: `Expiring in ${EXPIRING_DAYS} days` },
   { key: 'with_researcher', label: 'With researcher', statuses: ['DRAFT', 'REVISION_REQUESTED'] },
@@ -40,6 +42,10 @@ export function ethicsRow(app, owner, now = new Date()) {
   const lapsed = approved && expires && expires < now;
   const daysToExpiry = approved && expires && !lapsed ? Math.ceil((expires - now) / DAY) : null;
   const status = lapsed ? 'EXPIRED' : app.status;
+  const versions = Array.isArray(app.versions) ? app.versions : null;
+  const open = versions ? openVersion(versions) : null;
+  const returned = versions ? returnedVersion(versions) : null;
+  const stageIndex = open ? currentStageIndex(open) : -1;
   return {
     id: app.id,
     referenceNumber: app.referenceNumber || null,
@@ -62,6 +68,22 @@ export function ethicsRow(app, owner, now = new Date()) {
     linkedProposals: app._count?.linkedProposals ?? 0,
     createdAt: app.createdAt,
     updatedAt: app.updatedAt,
+    // Protocol versions (when loaded): version in force, the one waiting for a decision.
+    versionCount: versions ? versions.length : null,
+    inForceLabel: versions ? inForceLabel(versions) : null,
+    returnedLabel: returned ? versionLabel(returned) : null,
+    openVersion: open ? {
+      id: open.id,
+      label: versionLabel(open),
+      kind: open.kind,
+      kindLabel: KIND_LABELS[open.kind] || open.kind,
+      status: open.status,
+      stageName: open.stages?.[stageIndex]?.name || null,
+      stageRole: open.stages?.[stageIndex]?.role || null,
+      stageNumber: stageIndex + 1,
+      stageCount: Array.isArray(open.stages) ? open.stages.length : 0,
+      submittedAt: open.submittedAt || open.createdAt || null,
+    } : null,
   };
 }
 
@@ -69,6 +91,7 @@ export function inTab(row, tab) {
   if (!tab || tab === 'all') return true;
   if (tab === 'expiring') return row.expiringSoon;
   const def = ETHICS_TABS.find((t) => t.key === tab);
+  if (def?.openVersion && row.openVersion) return true;
   return Boolean(def?.statuses?.includes(row.status));
 }
 
@@ -109,6 +132,8 @@ export function ethicsExportRows(rows) {
     Risk: r.riskLevel || '',
     Committee: r.committeeName || '',
     Status: r.statusLabel,
+    'Version in force': r.inForceLabel || '',
+    'Open version': r.openVersion ? `${r.openVersion.label} (${r.openVersion.kindLabel})` : '',
     Source: r.external ? 'External certificate' : 'Application',
     Submitted: d10(r.submittedDate),
     Approved: d10(r.approvalDate),
