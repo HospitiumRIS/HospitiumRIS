@@ -2187,7 +2187,9 @@
     "project_tracking": "项目跟踪",
     "project_tracking_desc": "已批准项目的进展和里程碑",
     "budget_expenses": "预算与支出",
-    "budget_expenses_desc": "预算、支出、报销申请和资助分析"
+    "budget_expenses_desc": "预算、支出、报销申请和资助分析",
+    "ethics_settings": "Ethics workflow settings",
+    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies"
   },
   "logs_page": {
     "date_range": "日期范围",

@@ -29,6 +29,7 @@ import {
   Home as HomeIcon,
   Refresh as RefreshIcon,
   Search as SearchIcon,
+  Settings as SettingsIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import PageHeader from '@/components/common/PageHeader';
@@ -109,6 +110,7 @@ export default function InstitutionEthicsReviewPage() {
         actionButton={(
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             <Button variant="contained" onClick={() => router.push('/institution/ethics/applications')} sx={whiteBtn}>Protocol register</Button>
+            <Button variant="contained" startIcon={<SettingsIcon />} onClick={() => router.push('/institution/ethics/settings')} sx={whiteBtn}>Workflow settings</Button>
             <Button variant="contained" startIcon={<RefreshIcon />} onClick={load} sx={whiteBtn}>Refresh</Button>
           </Stack>
         )}

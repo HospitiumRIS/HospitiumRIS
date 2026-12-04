@@ -2182,12 +2182,14 @@
     "proposals_pipeline_desc": "Alle Anträge vom Entwurf bis zur Bewilligung, nach Phase",
     "ethics_review": "Ethikprüfung",
     "ethics_review_desc": "Eingereichte Ethikanträge prüfen und entscheiden",
-    "ethics_register": "Ethikregister",
+    "ethics_register": "Protokollregister",
     "ethics_register_desc": "Alle Ethikanträge und Genehmigungen mit Ablaufdaten",
     "project_tracking": "Projektverfolgung",
     "project_tracking_desc": "Fortschritt und Meilensteine genehmigter Projekte",
     "budget_expenses": "Budget & Ausgaben",
-    "budget_expenses_desc": "Budgets, Ausgaben, Kostenerstattungen und Förderanalysen"
+    "budget_expenses_desc": "Budgets, Ausgaben, Kostenerstattungen und Förderanalysen",
+    "ethics_settings": "Einstellungen Ethik-Workflow",
+    "ethics_settings_desc": "Prüfschritte und Genehmigende je Änderungsart sowie Versionsregeln"
   },
   "logs_page": {
     "date_range": "Zeitraum",

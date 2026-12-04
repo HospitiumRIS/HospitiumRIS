@@ -2182,12 +2182,14 @@
     "proposals_pipeline_desc": "Toutes les propositions, du brouillon au financement, par étape",
     "ethics_review": "Évaluation éthique",
     "ethics_review_desc": "Examiner les demandes éthiques soumises et statuer",
-    "ethics_register": "Registre éthique",
+    "ethics_register": "Registre des protocoles",
     "ethics_register_desc": "Toutes les demandes et approbations éthiques, avec dates d’expiration",
     "project_tracking": "Suivi des projets",
     "project_tracking_desc": "Avancement et jalons des projets approuvés",
     "budget_expenses": "Budget et dépenses",
-    "budget_expenses_desc": "Budgets, dépenses, demandes de remboursement et analyse du financement"
+    "budget_expenses_desc": "Budgets, dépenses, demandes de remboursement et analyse du financement",
+    "ethics_settings": "Paramètres du circuit éthique",
+    "ethics_settings_desc": "Étapes d'examen et approbateurs par type de modification, et règles de versions"
   },
   "logs_page": {
     "date_range": "Période",

@@ -2182,12 +2182,14 @@
     "proposals_pipeline_desc": "Kila pendekezo kutoka rasimu hadi ufadhili, kwa hatua",
     "ethics_review": "Mapitio ya maadili",
     "ethics_review_desc": "Kagua na uamue maombi ya maadili yaliyowasilishwa",
-    "ethics_register": "Rejista ya maadili",
+    "ethics_register": "Rejista ya itifaki",
     "ethics_register_desc": "Maombi na idhini zote za maadili, pamoja na tarehe za kuisha",
     "project_tracking": "Ufuatiliaji wa miradi",
     "project_tracking_desc": "Maendeleo na hatua za miradi iliyoidhinishwa",
     "budget_expenses": "Bajeti na matumizi",
-    "budget_expenses_desc": "Bajeti, matumizi, madai ya gharama na uchambuzi wa ufadhili"
+    "budget_expenses_desc": "Bajeti, matumizi, madai ya gharama na uchambuzi wa ufadhili",
+    "ethics_settings": "Mipangilio ya mtiririko wa maadili",
+    "ethics_settings_desc": "Hatua za mapitio na waidhinishaji kwa kila aina ya mabadiliko, na sera za matoleo"
   },
   "logs_page": {
     "date_range": "Kipindi cha Tarehe",

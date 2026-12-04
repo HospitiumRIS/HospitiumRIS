@@ -2187,7 +2187,9 @@
     "project_tracking": "Project tracking",
     "project_tracking_desc": "Progress and milestones of approved projects",
     "budget_expenses": "Budget & expenses",
-    "budget_expenses_desc": "Budgets, spending, expense claims and funding analytics"
+    "budget_expenses_desc": "Budgets, spending, expense claims and funding analytics",
+    "ethics_settings": "Ethics workflow settings",
+    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies"
   },
   "logs_page": {
     "date_range": "ရက်စွဲအပိုင်းအခြား",
