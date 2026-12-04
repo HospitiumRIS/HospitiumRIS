@@ -2190,7 +2190,9 @@
     "budget_expenses": "Presupuesto y gastos",
     "budget_expenses_desc": "Presupuestos, gastos, reembolsos y análisis de financiación",
     "ethics_settings": "Configuración del flujo de ética",
-    "ethics_settings_desc": "Etapas de revisión y aprobadores por tipo de cambio, y reglas de versiones"
+    "ethics_settings_desc": "Etapas de revisión y aprobadores por tipo de cambio, y reglas de versiones",
+    "proposal_form": "Formulario de propuesta",
+    "proposal_form_desc": "Preguntas propias de su institución en las propuestas de proyecto"
   },
   "logs_page": {
     "date_range": "Rango de fechas",

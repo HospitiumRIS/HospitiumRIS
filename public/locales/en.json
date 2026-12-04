@@ -2240,7 +2240,9 @@
     "budget_expenses": "Budget & expenses",
     "budget_expenses_desc": "Budgets, spending, expense claims and funding analytics",
     "ethics_settings": "Ethics workflow settings",
-    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies"
+    "ethics_settings_desc": "Review stages and approvers for each type of change, and version policies",
+    "proposal_form": "Proposal form",
+    "proposal_form_desc": "Your institution's own questions on project proposals"
   },
   "logs_page": {
     "date_range": "Date Range",

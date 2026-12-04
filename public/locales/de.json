@@ -2190,7 +2190,9 @@
     "budget_expenses": "Budget & Ausgaben",
     "budget_expenses_desc": "Budgets, Ausgaben, Kostenerstattungen und Förderanalysen",
     "ethics_settings": "Einstellungen Ethik-Workflow",
-    "ethics_settings_desc": "Prüfschritte und Genehmigende je Änderungsart sowie Versionsregeln"
+    "ethics_settings_desc": "Prüfschritte und Genehmigende je Änderungsart sowie Versionsregeln",
+    "proposal_form": "Antragsformular",
+    "proposal_form_desc": "Eigene Fragen Ihrer Einrichtung zu Projektanträgen"
   },
   "logs_page": {
     "date_range": "Zeitraum",

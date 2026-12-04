@@ -4,6 +4,7 @@ import { requireAuth } from '../../../../../../lib/auth-server';
 import { readProposalDocument } from '../../../../../../lib/proposal-files';
 import { canAccessProposal } from '../../../../../../lib/proposals/visibility';
 import { sanitizeFileName } from '../../../../../../lib/sanitize-file-name';
+import { answerFiles } from '../../../../../../lib/proposal-questions';
 
 export async function GET(request, { params }) {
     try {
@@ -25,7 +26,7 @@ export async function GET(request, { params }) {
 
         let fileInfo = null;
 
-        for (const arr of [proposal.ethicsDocuments, proposal.dataManagementPlan, proposal.otherRelatedFiles]) {
+        for (const arr of [proposal.ethicsDocuments, proposal.dataManagementPlan, proposal.otherRelatedFiles, answerFiles(proposal.customAnswers)]) {
             if (!arr) continue;
             fileInfo = arr.find((file) => sanitizeFileName(file.fileName) === fileName);
             if (fileInfo) break;

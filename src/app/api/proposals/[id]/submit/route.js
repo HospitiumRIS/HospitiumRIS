@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { forbidden, proposalReviewContext } from '@/lib/review-access-server';
 import { ensureProposalInReviewPipeline } from '../../../../../lib/proposal-review-pipeline.js';
+import { loadProposalFormConfig } from '../../../../../lib/proposal-questions-server.js';
+import { questionsForProposal, validateAnswers } from '../../../../../lib/proposal-questions.js';
+import { userInstitutionId } from '../../../../../lib/proposals/scope.js';
 
 /** POST: submit a proposal for review. Only the people on the proposal (#6). */
 export async function POST(request, { params }) {
@@ -31,6 +34,22 @@ export async function POST(request, { params }) {
         { error: 'This proposal cannot be submitted for review' },
         { status: 400 }
       );
+    }
+
+    // Institution questions (#228): required answers must be in before review starts.
+    const config = await loadProposalFormConfig(prisma, proposal.institutionId || userInstitutionId(ctx.user));
+    const questions = questionsForProposal(proposal, config.questions);
+    if (questions.length) {
+      const check = validateAnswers(questions, proposal.customAnswers || {});
+      if (!check.ok) {
+        return NextResponse.json({
+          error: `Answer the institution's questions before submitting: ${check.errors.map((e) => e.message.replace(/^(Answer|Upload): /, '')).join('; ')}.`,
+          questionErrors: check.errors,
+        }, { status: 400 });
+      }
+      if (!Array.isArray(proposal.customQuestions) || proposal.status === 'DRAFT') {
+        await prisma.proposal.update({ where: { id }, data: { customQuestions: questions } });
+      }
     }
 
     await ensureProposalInReviewPipeline(prisma, id, { status: 'UNDER_REVIEW' });

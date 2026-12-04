@@ -2190,7 +2190,9 @@
     "budget_expenses": "Orçamento e despesas",
     "budget_expenses_desc": "Orçamentos, despesas, reembolsos e análise de financiamento",
     "ethics_settings": "Definições do circuito de ética",
-    "ethics_settings_desc": "Etapas de revisão e aprovadores por tipo de alteração, e regras de versões"
+    "ethics_settings_desc": "Etapas de revisão e aprovadores por tipo de alteração, e regras de versões",
+    "proposal_form": "Formulário de proposta",
+    "proposal_form_desc": "Perguntas próprias da sua instituição nas propostas de projeto"
   },
   "logs_page": {
     "date_range": "Período",

@@ -2190,7 +2190,9 @@
     "budget_expenses": "Bajeti na matumizi",
     "budget_expenses_desc": "Bajeti, matumizi, madai ya gharama na uchambuzi wa ufadhili",
     "ethics_settings": "Mipangilio ya mtiririko wa maadili",
-    "ethics_settings_desc": "Hatua za mapitio na waidhinishaji kwa kila aina ya mabadiliko, na sera za matoleo"
+    "ethics_settings_desc": "Hatua za mapitio na waidhinishaji kwa kila aina ya mabadiliko, na sera za matoleo",
+    "proposal_form": "Fomu ya pendekezo",
+    "proposal_form_desc": "Maswali ya taasisi yako kwenye mapendekezo ya miradi"
   },
   "logs_page": {
     "date_range": "Kipindi cha Tarehe",

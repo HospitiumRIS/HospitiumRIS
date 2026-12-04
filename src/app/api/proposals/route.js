@@ -7,6 +7,7 @@ import { userInstitutionId } from '../../../lib/proposals/scope.js';
 import { saveProposalDocument } from '../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields } from '../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../lib/proposal-review-pipeline.js';
+import { answersErrorBody, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
 
 
 const CREATE_STATUSES = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'];
@@ -134,6 +135,15 @@ export async function POST(request) {
             }
         }
 
+        const createStatus = CREATE_STATUSES.includes(proposalData.status) ? proposalData.status : 'DRAFT';
+        // Institution questions (#228): a proposal sent straight for review must answer the required ones.
+        const precheck = await prepareProposalAnswers(prisma, {
+            institutionId: userInstitutionId(user), status: createStatus, body: proposalData, formData,
+        });
+        if (precheck.errors) {
+            return NextResponse.json(answersErrorBody(precheck.errors), { status: 400 });
+        }
+
         let proposal = await prisma.proposal.create({
             data: {
                 // Core Information
@@ -180,7 +190,7 @@ export async function POST(request) {
                 otherRelatedFiles: [],
 
                 // Researchers can only save a draft or submit; decisions belong to the review process
-                status: CREATE_STATUSES.includes(proposalData.status) ? proposalData.status : 'DRAFT',
+                status: createStatus,
 
                 // Owner and tenant, fixed at creation (tenant isolation)
                 createdById: user.id,
@@ -215,7 +225,12 @@ export async function POST(request) {
                 }
             }
 
+            const answers = await prepareProposalAnswers(prisma, {
+                institutionId: userInstitutionId(user), status: createStatus, body: proposalData, formData,
+                user, proposalId: proposal.id, entityTenantId,
+            });
             const prismaFileData = {
+                ...answers.data,
                 ...(uploadedFiles.ethicsDocuments.length ? { ethicsDocuments: uploadedFiles.ethicsDocuments } : {}),
                 ...(uploadedFiles.dataManagementPlan.length ? { dataManagementPlan: uploadedFiles.dataManagementPlan } : {}),
                 ...(uploadedFiles.otherRelatedFiles.length ? { otherRelatedFiles: uploadedFiles.otherRelatedFiles } : {}),
@@ -295,7 +310,8 @@ export async function POST(request) {
                 id: proposal.id,
                 title: proposal.title,
                 status: proposal.status,
-                createdAt: proposal.createdAt
+                createdAt: proposal.createdAt,
+                customAnswers: proposal.customAnswers || null
             },
             message: 'Proposal submitted successfully'
         });
