@@ -2492,7 +2492,7 @@
     "ethics": "الأخلاقيات",
     "ethics_application": "طلب أخلاقي",
     "ethics_application_desc": "تفاصيل الطلب الأخلاقي",
-    "ethics_applications": "طلباتي",
+    "ethics_applications": "بروتوكولاتي",
     "ethics_applications_desc": "إدارة طلبات الأخلاقيات",
     "ethics_cert_approval_date": "تاريخ الموافقة",
     "ethics_cert_badge": "الشهادة",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "مراقبة تقارير SAE وتوثيق انحرافات البروتوكول",
     "trial_team": "فريق الدراسة وإعداد الموقع",
     "trial_team_desc": "إدارة تفويض الصلاحيات والتحقق من مؤهلات GCP",
-    "with_doi": "مع DOI"
+    "with_doi": "مع DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "العودة إلى تسجيل الدخول",

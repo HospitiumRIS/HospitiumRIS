@@ -2492,7 +2492,7 @@
     "ethics": "नैतिकता",
     "ethics_application": "नैतिकता आवेदन",
     "ethics_application_desc": "नैतिकता आवेदन विवरण",
-    "ethics_applications": "मेरे आवेदन",
+    "ethics_applications": "मेरे प्रोटोकॉल",
     "ethics_applications_desc": "नैतिकता आवेदनों का प्रबंधन करें",
     "ethics_cert_approval_date": "अनुमोदन तिथि",
     "ethics_cert_badge": "प्रमाणपत्र",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "SAE रिपोर्टिंग की निगरानी करें और प्रोटोकॉल विचलन दर्ज करें",
     "trial_team": "अध्ययन टीम और स्थल सेटअप",
     "trial_team_desc": "अधिकार के प्रतिनिधिमंडल का प्रबंधन करें और GCP प्रमाणपत्र सत्यापित करें",
-    "with_doi": "DOI के साथ"
+    "with_doi": "DOI के साथ",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "लॉगिन पर वापस जाएं",

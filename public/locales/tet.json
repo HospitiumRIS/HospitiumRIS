@@ -2492,7 +2492,7 @@
     "ethics": "Étika",
     "ethics_application": "Aplikasaun Étika",
     "ethics_application_desc": "Detallu Aplikasaun Étika",
-    "ethics_applications": "Hau-nia Aplikasaun",
+    "ethics_applications": "Ha'u-nia Protokolu",
     "ethics_applications_desc": "Jere aplikasaun étika",
     "ethics_cert_approval_date": "Data aprovasaun",
     "ethics_cert_badge": "Sertifikadu",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "Monitoriza relatóriu SAE no dokumenta deviasaun protokolu",
     "trial_team": "Ekipa Estudu no Preparasaun Fatin",
     "trial_team_desc": "Jere delegasaun autoridade no verifika kredensial GCP",
-    "with_doi": "Ho DOI"
+    "with_doi": "Ho DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "Fila ba Tama",

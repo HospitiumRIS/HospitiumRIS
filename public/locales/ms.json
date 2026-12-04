@@ -2492,7 +2492,7 @@
     "ethics": "Etika",
     "ethics_application": "Permohonan Etika",
     "ethics_application_desc": "Butiran Permohonan Etika",
-    "ethics_applications": "Permohonan Saya",
+    "ethics_applications": "Protokol Saya",
     "ethics_applications_desc": "Urus permohonan etika",
     "ethics_cert_approval_date": "Tarikh kelulusan",
     "ethics_cert_badge": "Sijil",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "Pantau pelaporan SAE dan dokumentasikan sisihan protokol",
     "trial_team": "Pasukan Kajian & Persediaan Tapak",
     "trial_team_desc": "Urus delegasi kuasa dan sahkan kelayakan GCP",
-    "with_doi": "Dengan DOI"
+    "with_doi": "Dengan DOI",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "Kembali ke Log Masuk",

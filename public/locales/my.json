@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "SAE အစီရင်ခံခြင်းကို စောင့်ကြည့်ပြီး ပရိုတိုကော ချိုးဖောက်မှုများကို မှတ်တမ်းတင်ပါ",
     "trial_team": "လေ့လာမှုအဖွဲ့နှင့် ဆိုက် စီစဉ်ခြင်း",
     "trial_team_desc": "အာဏာ လွှဲအပ်မှုကို စီမံပြီး GCP အရည်အချင်းများကို စစ်ဆေးပါ",
-    "with_doi": "DOI ပါသော"
+    "with_doi": "DOI ပါသော",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "ဝင်ရောက်ရန်သို့ ပြန်သွားပါ",

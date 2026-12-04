@@ -2492,7 +2492,7 @@
     "ethics": "윤리",
     "ethics_application": "윤리 신청서",
     "ethics_application_desc": "윤리 신청서 세부정보",
-    "ethics_applications": "내 신청",
+    "ethics_applications": "내 프로토콜",
     "ethics_applications_desc": "윤리 신청을 관리합니다",
     "ethics_cert_approval_date": "승인일",
     "ethics_cert_badge": "인증서",
@@ -2720,7 +2720,9 @@
     "trial_safety_desc": "SAE 보고를 모니터링하고 프로토콜 이탈을 기록합니다",
     "trial_team": "연구팀 및 사이트 설정",
     "trial_team_desc": "권한 위임을 관리하고 GCP 자격을 확인합니다",
-    "with_doi": "DOI 있음"
+    "with_doi": "DOI 있음",
+    "ethics_change": "Amend or renew a protocol",
+    "ethics_change_desc": "Start a new version of an approved protocol"
   },
   "resend_activation": {
     "back_to_login": "로그인으로 돌아가기",
