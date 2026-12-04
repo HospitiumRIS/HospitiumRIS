@@ -959,7 +959,7 @@
     "data_storage_location_placeholder": "Where will data be kept? (e.g., encrypted drives, locked cabinets, secure servers)",
     "data_storage_security": "Data Storage Security *",
     "data_storage_security_helper": "Explain how data will be protected from unauthorized access",
-    "data_storage_security_placeholder": "Describe security measures (encryption, password protection, access controls)",
+    "data_storage_security_placeholder": "Describe security measures (encryption, access controls, secure storage)",
     "department": "Department *",
     "direct_benefits": "Direct Benefits to Participants *",
     "direct_benefits_helper": "Be realistic - not all research provides direct benefits",

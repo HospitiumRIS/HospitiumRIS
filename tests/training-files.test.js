@@ -1,12 +1,12 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  useTrainingStorage,
+  isTrainingStorageEnabled,
   trainingFileUrl,
   parseTrainingFileUrl,
 } from '../src/lib/training-files.js';
 
-describe('useTrainingStorage', () => {
+describe('isTrainingStorageEnabled', () => {
   const orig = { ...process.env };
 
   beforeEach(() => {
@@ -19,12 +19,12 @@ describe('useTrainingStorage', () => {
   });
 
   it('defaults to legacy local disk', () => {
-    assert.equal(useTrainingStorage(), false);
+    assert.equal(isTrainingStorageEnabled(), false);
   });
 
   it('enables when R2 driver set', () => {
     process.env.STORAGE_DRIVER = 'r2';
-    assert.equal(useTrainingStorage(), true);
+    assert.equal(isTrainingStorageEnabled(), true);
   });
 });
 

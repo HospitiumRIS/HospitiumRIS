@@ -1,8 +1,8 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { useEthicsStorage, ethicsFileUrl } from '../src/lib/ethics-files.js';
+import { isEthicsStorageEnabled, ethicsFileUrl } from '../src/lib/ethics-files.js';
 
-describe('useEthicsStorage', () => {
+describe('isEthicsStorageEnabled', () => {
   const orig = { ...process.env };
 
   beforeEach(() => {
@@ -15,17 +15,17 @@ describe('useEthicsStorage', () => {
   });
 
   it('defaults to legacy local disk', () => {
-    assert.equal(useEthicsStorage(), false);
+    assert.equal(isEthicsStorageEnabled(), false);
   });
 
   it('enables when cutover flag set', () => {
     process.env.STORAGE_CUTOVER_ETHICS = 'true';
-    assert.equal(useEthicsStorage(), true);
+    assert.equal(isEthicsStorageEnabled(), true);
   });
 
   it('enables when R2 driver set', () => {
     process.env.STORAGE_DRIVER = 'r2';
-    assert.equal(useEthicsStorage(), true);
+    assert.equal(isEthicsStorageEnabled(), true);
   });
 });
 

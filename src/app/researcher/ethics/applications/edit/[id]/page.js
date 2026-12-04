@@ -20,6 +20,7 @@ import FileUploadZone from '../../../../../../components/common/FileUploadZone';
 import OrcidSearchModal from '../../create/components/OrcidSearchModal';
 import { useAuth } from '../../../../../../components/AuthProvider';
 import { useTranslation } from 'react-i18next';
+import { VULNERABLE_OTHER, involvesVulnerableGroups, vulnerableGroupsToForm } from '@/lib/ethics-form';
 
 const steps = [
   { label: 'Project Overview', icon: <EthicsIcon /> },
@@ -39,7 +40,7 @@ const researchTypes = [
 
 const vulnerablePopulations = [
   'Children (under 18)', 'Pregnant Women', 'Prisoners', 'Mentally Disabled Persons',
-  'Economically Disadvantaged', 'Educationally Disadvantaged', 'None'
+  'Economically Disadvantaged', 'Educationally Disadvantaged', VULNERABLE_OTHER, 'None'
 ];
 
 const EDITABLE_STATUSES = ['DRAFT', 'REVISION_REQUESTED'];
@@ -90,7 +91,7 @@ const mapApplicationToForm = (app, user) => ({
   inclusionCriteria: app.inclusionCriteria || '',
   exclusionCriteria: app.exclusionCriteria || '',
   recruitmentStrategy: app.recruitmentMethod || '',
-  vulnerablePopulations: app.vulnerablePopulations ? [] : ['None'],
+  vulnerablePopulations: vulnerableGroupsToForm(app.vulnerablePopulations),
   vulnerableGroupJustification: app.vulnerablePopulationDesc || '',
   powerImbalanceConsiderations: '',
   informedConsentProcess: app.consentProcess || '',
@@ -147,7 +148,7 @@ const mapFormToApiData = (formData, user) => ({
   inclusionCriteria: formData.inclusionCriteria || null,
   exclusionCriteria: formData.exclusionCriteria || null,
   recruitmentMethod: formData.recruitmentStrategy || null,
-  vulnerablePopulations: formData.vulnerablePopulations.length > 0 && !formData.vulnerablePopulations.includes('None'),
+  vulnerablePopulations: involvesVulnerableGroups(formData.vulnerablePopulations),
   vulnerablePopulationDesc: formData.vulnerableGroupJustification || null,
   powerImbalanceConsiderations: formData.powerImbalanceConsiderations || null,
   potentialRisks: [formData.physicalRisks, formData.psychologicalRisks, formData.socialRisks].filter(Boolean).join('\n\n') || null,
@@ -729,7 +730,7 @@ export default function EditEthicsApplicationPage() {
               </Box>
             </Box>
             <RichTextEditor label="Data Storage Security" value={formData.dataStorageSecurity} onChange={handleChange('dataStorageSecurity')}
-              placeholder="Describe security measures (encryption, password protection, access controls)"
+              placeholder="Describe security measures (encryption, access controls, secure storage)"
               helperText="Explain how data will be protected from unauthorized access" minRows={3} />
             <RichTextEditor label="Data Disposal Protocol" value={formData.dataDisposalProtocol} onChange={handleChange('dataDisposalProtocol')}
               placeholder="Describe protocols for the eventual destruction of sensitive records"
