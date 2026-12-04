@@ -8,6 +8,8 @@ import {
   ETHICS_CERTIFICATE_MAX_BYTES,
   ETHICS_CERTIFICATE_EXTENSIONS,
 } from '../../../../../lib/ethics-files';
+import { createVersion, decideVersion, getWorkflowForApplication } from '../../../../../lib/ethics-versions-server';
+import { snapshotFromApplication } from '../../../../../lib/ethics-versions';
 
 const RECORDED_NOTE =
   'This record was created by uploading an existing ethics clearance certificate. Full protocol details were not submitted through Hospitium.';
@@ -38,6 +40,7 @@ export async function POST(request) {
     const approvalDate = parseDate(formData.get('approvalDate'));
     const expiryDate = parseDate(formData.get('expiryDate'));
     const file = formData.get('certificate');
+    const approvedScope = String(formData.get('approvedScope') || '').trim().slice(0, 500);
 
     if (!title) {
       return NextResponse.json({ success: false, error: 'Study title is required' }, { status: 400 });
@@ -92,7 +95,9 @@ export async function POST(request) {
 
     const now = new Date();
     const expired = expiryDate && expiryDate < now;
-    const status = expired ? 'EXPIRED' : 'APPROVED';
+    // Uploaded clearances wait for the research office to verify them, unless the
+    // institution turned verification off (set below once the workflow is known).
+    const status = 'SUBMITTED';
 
     let application;
     try {
@@ -172,8 +177,34 @@ export async function POST(request) {
       data: { documents },
     });
 
+    // v1.0 of the external clearance.
+    const workflow = await getWorkflowForApplication(prisma, application);
+    const external = { ...application, source: 'EXTERNAL_CERTIFICATE' };
+    let version = await createVersion(prisma, {
+      app: external,
+      versions: [],
+      kind: 'EXTERNAL',
+      snapshot: snapshotFromApplication(external, { external: true, extra: approvedScope ? { approvedScope } : {} }),
+      documents,
+      validTo: expiryDate,
+      requestedValidTo: expiryDate,
+      user,
+      workflow,
+    });
+    if (!workflow.policies.verifyExternal) {
+      // Accepted without verification: close each stage straight away.
+      let versions = [version];
+      for (let i = 0; i < 10 && version.status === 'AWAITING_VERIFICATION'; i += 1) {
+        const result = await decideVersion(prisma, { app: application, version, versions, action: 'APPROVE', user, comment: 'Recorded without verification (institution setting)', workflow });
+        version = result.version;
+        application = result.application;
+        versions = [version];
+      }
+      if (expired) application = await prisma.ethicsApplication.update({ where: { id: application.id }, data: { status: 'EXPIRED' } });
+    }
+
     return NextResponse.json(
-      { success: true, application: { ...application, source: 'EXTERNAL_CERTIFICATE' } },
+      { success: true, application: { ...application, source: 'EXTERNAL_CERTIFICATE' }, version },
       { status: 201 }
     );
   } catch (error) {

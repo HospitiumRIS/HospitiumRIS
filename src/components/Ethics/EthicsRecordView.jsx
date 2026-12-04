@@ -39,6 +39,8 @@ import SafeHtml from '@/components/common/SafeHtml';
 import StatusPill, { humanizeStatus } from '@/components/common/StatusPill';
 import InlineDocumentPreview from '@/components/common/InlineDocumentPreview';
 import ProposalDocumentPreviewModal from '@/components/Proposals/ProposalDocumentPreviewModal';
+import EthicsVersionsPanel from '@/components/Ethics/EthicsVersionsPanel';
+import { versionLabel } from '@/lib/ethics-versions';
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -115,6 +117,7 @@ export default function EthicsRecordView({ audience = 'institution' }) {
   const listPath = researcher ? '/researcher/ethics/applications' : '/institution/ethics/applications';
   const projectPath = (id) => (researcher ? `/researcher/projects/proposals/view/${id}` : `/institution/projects/${id}`);
   const [app, setApp] = useState(null);
+  const [meta, setMeta] = useState({ summary: null, workflow: null });
   const [error, setError] = useState('');
   const [tab, setTab] = useState('study');
   const [preview, setPreview] = useState(null);
@@ -126,6 +129,7 @@ export default function EthicsRecordView({ audience = 'institution' }) {
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) throw new Error(json.error || 'Ethics record not found');
       setApp(json.application);
+      setMeta({ summary: json.summary || null, workflow: json.workflow || null });
     } catch (err) {
       setError(err.message);
     }
@@ -157,7 +161,8 @@ export default function EthicsRecordView({ audience = 'institution' }) {
   const certDoc = docs.find((d) => d.type === 'Ethics Clearance Certificate' || d.source === 'EXTERNAL_CERTIFICATE') || (cert ? docs[0] : null);
   const state = clearance(app);
   const look = LOOK[state.look];
-  const canReview = !researcher && !cert && (app.status === 'SUBMITTED' || app.status === 'UNDER_REVIEW');
+  const openVersion = meta.summary?.open || null;
+  const canReview = !researcher && Boolean(openVersion);
   const canEdit = researcher && !cert && (app.status === 'DRAFT' || app.status === 'REVISION_REQUESTED');
   const projects = (app.linkedProposals || []).filter((l) => l.proposal);
   const headerChip = { height: 24, fontWeight: 600, bgcolor: 'rgba(255,255,255,0.18)', color: 'white', border: '1px solid rgba(255,255,255,0.28)', '& .MuiChip-icon': { color: 'white', fontSize: 15 } };
@@ -227,7 +232,7 @@ export default function EthicsRecordView({ audience = 'institution' }) {
                 </Box>
               ))}
             </Stack>
-          ) : <Typography variant="body2" color="text.secondary">{canReview ? 'No reviews yet. Use “Review application” to record one.' : researcher && (app.status === 'SUBMITTED' || app.status === 'UNDER_REVIEW') ? 'The committee has not recorded a review yet.' : 'No reviews recorded.'}</Typography>}
+          ) : <Typography variant="body2" color="text.secondary">{canReview ? 'No reviews yet. Use the Review button to record one.' : researcher && (app.status === 'SUBMITTED' || app.status === 'UNDER_REVIEW') ? 'The committee has not recorded a review yet.' : 'No reviews recorded.'}</Typography>}
         </Paper>
       ) : null}
     </Stack>
@@ -254,7 +259,7 @@ export default function EthicsRecordView({ audience = 'institution' }) {
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             <Button variant="contained" startIcon={<BackIcon />} onClick={() => router.back()} sx={whiteBtn}>Back</Button>
             {canEdit ? <Button variant="outlined" startIcon={<EditIcon />} onClick={() => router.push(`/researcher/ethics/applications/edit/${app.id}`)} sx={ghostBtn}>Edit application</Button> : null}
-            {canReview ? <Button variant="outlined" startIcon={<ReviewIcon />} onClick={() => router.push(`/institution/ethics/review/${app.id}/review`)} sx={ghostBtn}>Review application</Button> : null}
+            {canReview ? <Button variant="outlined" startIcon={<ReviewIcon />} onClick={() => router.push(`/institution/ethics/review/${app.id}/review`)} sx={ghostBtn}>{cert ? 'Verify' : 'Review'} {versionLabel(openVersion)}</Button> : null}
             <Tooltip title="Print"><Button variant="outlined" onClick={() => window.print()} sx={{ ...ghostBtn, minWidth: 0, px: 1.25 }}><PrintIcon fontSize="small" /></Button></Tooltip>
           </Stack>
         )}
@@ -287,6 +292,10 @@ export default function EthicsRecordView({ audience = 'institution' }) {
               </Alert>
             ) : null}
           </Paper>
+
+          {(app.versions || []).length ? (
+            <EthicsVersionsPanel app={app} summary={meta.summary} workflow={meta.workflow} audience={researcher ? 'researcher' : 'institution'} onPreview={setPreview} />
+          ) : null}
 
           <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' }, alignItems: 'start' }}>
             {cert ? (

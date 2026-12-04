@@ -37,6 +37,8 @@ import { format } from 'date-fns';
 import PageHeader from '../../../../../../components/common/PageHeader';
 import { useAuth } from '../../../../../../components/AuthProvider';
 import { useTranslation } from 'react-i18next';
+import EthicsVersionReviewContext from '../../../../../../components/Ethics/EthicsVersionReviewContext';
+import { currentStageIndex, isExternalKind, versionLabel } from '../../../../../../lib/ethics-versions';
 
 export default function EthicsReviewFormPage() {
   const { t } = useTranslation();
@@ -44,13 +46,21 @@ export default function EthicsReviewFormPage() {
   const params = useParams();
   const { user } = useAuth();
 
-  const decisionOptions = [
-    { value: 'APPROVED', label: t('common.approve'), color: '#4caf50', icon: <ApprovedIcon /> },
-    { value: 'CONDITIONAL_APPROVAL', label: 'Conditional Approval', color: '#8bc34a', icon: <ApprovedIcon /> },
-    { value: 'REVISION_REQUESTED', label: 'Request Revision', color: '#ff5722', icon: <WarningIcon /> },
-    { value: 'REJECTED', label: t('common.reject'), color: '#f44336', icon: <RejectedIcon /> },
-  ];
   const [application, setApplication] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [workflow, setWorkflow] = useState(null);
+  const openVersion = summary?.open || null;
+  const external = isExternalKind(openVersion?.kind);
+  const stageIdx = openVersion ? currentStageIndex(openVersion) : -1;
+  const lastStage = openVersion ? stageIdx >= (openVersion.stages?.length || 1) - 1 : true;
+  const nextStage = openVersion?.stages?.[stageIdx + 1]?.name;
+  // Labels follow the version's place in the institution's route.
+  const decisionOptions = [
+    { value: 'APPROVED', label: external ? (lastStage ? 'Verified: mark in force' : `Verified at this stage → ${nextStage}`) : lastStage ? `Approve and issue ${versionLabel(openVersion) || ''}`.trim() : `Approve this stage → ${nextStage}`, color: '#4caf50', icon: <ApprovedIcon /> },
+    ...(external ? [] : [{ value: 'CONDITIONAL_APPROVAL', label: 'Conditional approval (ends the route)', color: '#8bc34a', icon: <ApprovedIcon /> }]),
+    { value: 'REVISION_REQUESTED', label: external ? 'Query the researcher' : 'Request revisions', color: '#ff5722', icon: <WarningIcon /> },
+    { value: 'REJECTED', label: external ? 'Reject this document' : 'Not approved', color: '#f44336', icon: <RejectedIcon /> },
+  ];
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -94,6 +104,8 @@ export default function EthicsReviewFormPage() {
       
       if (data.success) {
         setApplication(data.application);
+        setSummary(data.summary || null);
+        setWorkflow(data.workflow || null);
       } else {
         setError(data.error || 'Failed to fetch application');
       }
@@ -137,13 +149,14 @@ export default function EthicsReviewFormPage() {
         body: JSON.stringify({
           ...formData,
           reviewerId: user?.id,
+          versionId: openVersion?.id,
         }),
       });
 
       const data = await response.json();
 
       if (data.success) {
-        setSuccess(true);
+        setSuccess(data.message || true);
         setTimeout(() => {
           router.push(`/institution/ethics/review/${params.id}`);
         }, 2000);
@@ -245,7 +258,7 @@ export default function EthicsReviewFormPage() {
 
         {success && (
           <Alert severity="success" sx={{ mb: 3, borderRadius: 2 }}>
-            {t('common.success')} — Review submitted successfully! Redirecting...
+            {typeof success === 'string' ? success : `${t('common.success')} — Review submitted successfully!`} Redirecting...
           </Alert>
         )}
 
@@ -255,55 +268,16 @@ export default function EthicsReviewFormPage() {
           </Alert>
         )}
 
-        {/* Application Summary */}
-        <Paper sx={{ 
-          p: 3, 
-          mb: 3, 
-          borderRadius: 2,
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-          border: '1px solid rgba(0, 0, 0, 0.08)',
-          bgcolor: 'rgba(139, 108, 188, 0.02)'
-        }}>
-          <Typography variant="h6" sx={{ fontWeight: 700, color: '#2D3748', mb: 2 }}>
-            Application Summary
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-              <Box sx={{ flex: '1 1 300px' }}>
-                <Typography variant="body2" sx={{ color: '#718096', fontWeight: 500, mb: 0.5 }}>
-                  Title
-                </Typography>
-                <Typography variant="body1" sx={{ color: '#2D3748', fontWeight: 600 }}>
-                  {application.title}
-                </Typography>
-              </Box>
-              <Box sx={{ flex: '1 1 200px' }}>
-                <Typography variant="body2" sx={{ color: '#718096', fontWeight: 500, mb: 0.5 }}>
-                  Principal Investigator
-                </Typography>
-                <Typography variant="body1" sx={{ color: '#2D3748', fontWeight: 600 }}>
-                  {application.principalInvestigator}
-                </Typography>
-              </Box>
-              <Box sx={{ flex: '1 1 200px' }}>
-                <Typography variant="body2" sx={{ color: '#718096', fontWeight: 500, mb: 0.5 }}>
-                  Research Type
-                </Typography>
-                <Chip 
-                  label={application.researchType}
-                  size="small"
-                  sx={{ 
-                    bgcolor: 'rgba(139, 108, 188, 0.1)', 
-                    color: '#8b6cbc',
-                    fontWeight: 600
-                  }}
-                />
-              </Box>
-            </Box>
-          </Box>
-        </Paper>
+        {openVersion ? (
+          <EthicsVersionReviewContext app={application} version={openVersion} policies={workflow?.policies} />
+        ) : (
+          <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
+            No version of this protocol is waiting for a decision.
+          </Alert>
+        )}
 
         {/* Review Form */}
+        {openVersion ? (
         <form onSubmit={handleSubmit}>
           <Paper sx={{ 
             borderRadius: 2,
@@ -719,6 +693,7 @@ export default function EthicsReviewFormPage() {
             </Box>
           </Paper>
         </form>
+        ) : null}
 
         {/* Previous Reviews */}
         {application?.reviews && application.reviews.length > 0 && (

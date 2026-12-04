@@ -4,6 +4,14 @@ import { sessionUser } from '@/lib/review-access-server';
 import { ethicsListScope } from '@/lib/review-access';
 import { getInstitutionMembers } from '@/lib/proposals/visibility';
 import { userInstitutionId } from '@/lib/proposals/scope';
+import { getWorkflowForInstitution } from '@/lib/ethics-versions-server';
+import { protocolSummary } from '@/lib/ethics-versions';
+import { resolveTenantId } from '@/lib/tenant';
+
+const VERSION_LIST_SELECT = {
+  id: true, kind: true, status: true, versionMajor: true, versionMinor: true, renewalSeq: true,
+  stages: true, currentStage: true, submittedAt: true, decidedAt: true, validTo: true, createdAt: true,
+};
 
 /**
  * GET - List ethics applications (#6). Researchers get their own; research admins get
@@ -57,21 +65,25 @@ export async function GET(request) {
           orderBy: {
             amendmentNumber: 'desc'
           }
-        }
+        },
+        versions: { select: VERSION_LIST_SELECT, orderBy: { createdAt: 'asc' } }
       },
       orderBy: {
         createdAt: 'desc'
       }
     });
+    const { policies } = await getWorkflowForInstitution(prisma, resolveTenantId(auth.user));
 
     const withSource = applications.map((app) => {
       const fromDocuments = (app.documents || []).some(
         (doc) => doc?.type === 'Ethics Clearance Certificate' || doc?.source === 'EXTERNAL_CERTIFICATE'
       );
-      return {
+      const withSource = {
         ...app,
         source: fromDocuments ? 'EXTERNAL_CERTIFICATE' : (app.source || 'APPLICATION'),
       };
+      // Version in force, open version, expiry and the researcher's next step.
+      return { ...withSource, summary: protocolSummary(withSource, app.versions || [], { policies }) };
     });
 
     return NextResponse.json({
@@ -142,7 +154,8 @@ export async function POST(request) {
         dataAnonymization: !!data.anonymizationMethod,
         dataSharingPlans: null,
         
-        status: data.status || 'DRAFT',
+        // New applications always start as drafts; /submit creates v1.0 and moves them on.
+        status: 'DRAFT',
         committeeName: data.committeeName,
         documents: [
           ...(data.participantInfoSheet || []).map(file => ({ ...file, type: 'Participant Information Sheet' })),
