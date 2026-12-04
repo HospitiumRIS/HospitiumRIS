@@ -1402,14 +1402,16 @@ model EthicsApplication {
   linkedProposals ProposalEthicsLink[]
   reviews         EthicsReview[]
   amendments      EthicsAmendment[]
+  versions        EthicsProtocolVersion[]
   notifications   Notification[]
 
   @@map("ethics_applications")
 }
 
 model EthicsReview {
-  id                  String @id @default(cuid())
+  id                  String  @id @default(cuid())
   ethicsApplicationId String
+  versionId           String? // Protocol version this decision was recorded on
 
   // Reviewer Information
   reviewerId   String // User ID
@@ -1438,8 +1440,10 @@ model EthicsReview {
   updatedAt DateTime @updatedAt
 
   // Relations
-  ethicsApplication EthicsApplication @relation(fields: [ethicsApplicationId], references: [id], onDelete: Cascade)
+  ethicsApplication EthicsApplication      @relation(fields: [ethicsApplicationId], references: [id], onDelete: Cascade)
+  version           EthicsProtocolVersion? @relation(fields: [versionId], references: [id], onDelete: SetNull)
 
+  @@index([versionId])
   @@map("ethics_reviews")
 }
 
@@ -1471,6 +1475,83 @@ model EthicsAmendment {
 
   @@unique([ethicsApplicationId, amendmentNumber])
   @@map("ethics_amendments")
+}
+
+// Protocol versioning: each submission, resubmission, amendment, renewal or uploaded
+// letter is a frozen version of the protocol. The EthicsApplication is the protocol; its
+// columns hold the version in force (or the working draft before the first approval).
+enum EthicsVersionKind {
+  INITIAL // First submission (v1.0)
+  REVISION // Resubmission after the committee asked for changes (+0.1)
+  AMENDMENT_MINOR // Minor change to an approved protocol (+0.1)
+  AMENDMENT_MAJOR // Major change to an approved protocol (next whole number)
+  RENEWAL // Continuing review; same version number, adds R1, R2
+  EXTERNAL // Clearance certificate from another committee (v1.0)
+  EXTERNAL_RENEWAL // Renewal letter for an external clearance (adds R1, R2)
+  EXTERNAL_AMENDMENT // Amendment approval letter for an external clearance (next whole number)
+}
+
+enum EthicsVersionStatus {
+  DRAFT
+  IN_REVIEW
+  AWAITING_VERIFICATION
+  RETURNED // Committee asked for revisions
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+model EthicsProtocolVersion {
+  id                  String @id @default(cuid())
+  ethicsApplicationId String
+
+  versionMajor Int
+  versionMinor Int
+  renewalSeq   Int                 @default(0) // 0 = not a renewal; 1 = R1, ...
+  kind         EthicsVersionKind
+  status       EthicsVersionStatus @default(IN_REVIEW)
+  baseVersionId String? // Version this one was built on (in force, or the returned one)
+
+  snapshot       Json // Protocol fields at this version
+  changes        Json? // [{ field, label, from, to }] against the base version
+  justification  String? @db.Text // Reason for an amendment, or response to the committee
+  progressReport Json? // Renewals: { enrolled, deviations, seriousAdverseEvents, summary }
+  documents      Json[]
+
+  // Review route snapshotted from the institution's workflow at submission:
+  // [{ name, role, state: PENDING|CURRENT|DONE|RETURNED|REJECTED, decidedAt, decidedById, decidedByName, comment }]
+  stages          Json
+  currentStage    Int     @default(0)
+  decisionComment String? @db.Text
+
+  requestedValidTo DateTime? // Renewals and letters: the expiry asked for
+  validTo          DateTime? // Expiry granted with this version
+
+  submittedById String?
+  submittedAt   DateTime?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  ethicsApplication EthicsApplication @relation(fields: [ethicsApplicationId], references: [id], onDelete: Cascade)
+  reviews           EthicsReview[]
+
+  @@index([ethicsApplicationId])
+  @@index([status])
+  @@map("ethics_protocol_versions")
+}
+
+// Each institution's ethics review routes and version policies.
+model EthicsWorkflowConfig {
+  id            String   @id @default(cuid())
+  institutionId String   @unique
+  routes        Json // { INITIAL: [{ name, role }], REVISION: [...], ... }
+  policies      Json // { keepInForce, oneOpenChange, verifyExternal, renewalWindowDays, renewalYears }
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("ethics_workflow_configs")
 }
 
 // Junction table for Proposal-Ethics linking
