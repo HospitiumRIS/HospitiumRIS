@@ -52,3 +52,16 @@ describe('tabs, summary, filters, export', () => {
     assert.deepEqual([x.Reference, x.Status, x.Source, x.Expires, x['Days to expiry']], ['NREIB/0417', 'Approved', 'External certificate', '2026-12-10', 15]);
   });
 });
+
+describe('ethicsRow with protocol versions', () => {
+  const versions = [
+    { id: 'v1', kind: 'INITIAL', status: 'APPROVED', versionMajor: 1, versionMinor: 0, renewalSeq: 0, stages: [], submittedAt: '2025-01-01' },
+    { id: 'v2', kind: 'AMENDMENT_MINOR', status: 'IN_REVIEW', versionMajor: 1, versionMinor: 1, renewalSeq: 0, submittedAt: '2026-11-20', stages: [{ name: 'Secretariat', role: 'ERC Secretariat', state: 'DONE' }, { name: 'Chair', role: 'ERC Chair', state: 'CURRENT' }] },
+  ];
+  it('shows the version in force and the open amendment, and lists it under To review', () => {
+    const row = ethicsRow(app({ status: 'APPROVED', expiryDate: '2028-01-01', versions }), owner, now);
+    assert.equal(row.inForceLabel, 'v1.0');
+    assert.deepEqual([row.openVersion.label, row.openVersion.kindLabel, row.openVersion.stageNumber, row.openVersion.stageCount], ['v1.1', 'Minor amendment', 2, 2]);
+    assert.equal(inTab(row, 'to_review'), true);
+  });
+});
