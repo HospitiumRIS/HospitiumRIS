@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Portfolio Ujian",
     "trial_portfolio_desc": "Semua ujian institusi — paparan saluran",
     "users": "Pengguna",
-    "users_desc": "Urus akaun pengguna institusi"
+    "users_desc": "Urus akaun pengguna institusi",
+    "ethics": "Etika"
   },
   "institution_admin": {
     "account_types": "Jenis Akaun",

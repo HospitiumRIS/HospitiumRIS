@@ -97,18 +97,24 @@ function buildInstitutionConfig(t) {
         key: 'projects',
         label: t('institution.projects'),
         categories: [
-          // By lifecycle: proposal → ethics → funded project and its money.
+          // By lifecycle: proposal → funded project and its money (ethics has its own menu).
           category(t, 'nav_categories.proposals', [
             item(t, 'institution_nav.proposal_review', 'institution_nav.proposal_review_desc', '/institution/proposals/review', <ReviewIcon sx={ICON_SM} />),
             item(t, 'institution_nav.proposals_pipeline', 'institution_nav.proposals_pipeline_desc', '/institution/publications/proposals', <SubmitIcon sx={ICON_SM} />),
           ]),
-          category(t, 'nav_categories.ethics', [
-            item(t, 'institution_nav.ethics_review', 'institution_nav.ethics_review_desc', '/institution/ethics/review', <EthicsReviewIcon sx={ICON_SM} />),
-            item(t, 'institution_nav.ethics_register', 'institution_nav.ethics_register_desc', '/institution/ethics/applications', <IntegrityReportIcon sx={ICON_SM} />),
-          ]),
           category(t, 'nav_categories.projects_finance', [
             item(t, 'institution_nav.project_tracking', 'institution_nav.project_tracking_desc', '/institution/projects', <AssessmentIcon sx={ICON_SM} />),
             item(t, 'institution_nav.budget_expenses', 'institution_nav.budget_expenses_desc', '/institution/projects/budget', <FundingIcon sx={ICON_SM} />),
+          ]),
+        ],
+      },
+      {
+        key: 'ethics',
+        label: t('institution.ethics', 'Ethics'),
+        categories: [
+          category(t, 'nav_categories.ethics', [
+            item(t, 'institution_nav.ethics_review', 'institution_nav.ethics_review_desc', '/institution/ethics/review', <EthicsReviewIcon sx={ICON_SM} />),
+            item(t, 'institution_nav.ethics_register', 'institution_nav.ethics_register_desc', '/institution/ethics/applications', <IntegrityReportIcon sx={ICON_SM} />),
           ]),
         ],
       },

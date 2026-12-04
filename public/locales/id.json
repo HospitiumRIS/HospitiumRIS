@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Portofolio Uji",
     "trial_portfolio_desc": "Semua uji institusi — tampilan alur",
     "users": "Pengguna",
-    "users_desc": "Kelola akun pengguna institusi"
+    "users_desc": "Kelola akun pengguna institusi",
+    "ethics": "Etika"
   },
   "institution_admin": {
     "account_types": "Jenis Akun",

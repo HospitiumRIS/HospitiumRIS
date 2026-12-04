@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Portfóliu Ensaia",
     "trial_portfolio_desc": "Ensaia instituisaun hotu — vizualizasaun alur",
     "users": "Utilizadór",
-    "users_desc": "Jere konta utilizadór instituisaun"
+    "users_desc": "Jere konta utilizadór instituisaun",
+    "ethics": "Étika"
   },
   "institution_admin": {
     "account_types": "Tipu Konta",

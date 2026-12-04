@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Portfolio ng Pagsubok",
     "trial_portfolio_desc": "Lahat ng pagsubok ng institusyon — view ng daloy",
     "users": "Mga User",
-    "users_desc": "Pamahalaan ang mga account ng user ng institusyon"
+    "users_desc": "Pamahalaan ang mga account ng user ng institusyon",
+    "ethics": "Etika"
   },
   "institution_admin": {
     "account_types": "Mga Uri ng Account",

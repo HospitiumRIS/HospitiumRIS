@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Studienportfolio",
     "trial_portfolio_desc": "Alle institutionellen Studien — Pipeline-Ansicht",
     "users": "Benutzer",
-    "users_desc": "Institutionelle Benutzerkonten verwalten"
+    "users_desc": "Institutionelle Benutzerkonten verwalten",
+    "ethics": "Ethik"
   },
   "institution_admin": {
     "account_types": "Kontotypen",

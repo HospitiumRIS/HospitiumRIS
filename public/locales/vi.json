@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Danh mục thử nghiệm",
     "trial_portfolio_desc": "Mọi thử nghiệm của tổ chức — góc nhìn luồng",
     "users": "Người Dùng",
-    "users_desc": "Quản lý tài khoản người dùng của cơ sở"
+    "users_desc": "Quản lý tài khoản người dùng của cơ sở",
+    "ethics": "Đạo đức"
   },
   "institution_admin": {
     "account_types": "Loại Tài Khoản",

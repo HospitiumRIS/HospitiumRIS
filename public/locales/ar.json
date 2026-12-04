@@ -2034,7 +2034,8 @@
     "trial_portfolio": "محفظة التجارب",
     "trial_portfolio_desc": "جميع تجارب المؤسسة — عرض المسار",
     "users": "المستخدمون",
-    "users_desc": "إدارة حسابات المستخدمين في المؤسسة"
+    "users_desc": "إدارة حسابات المستخدمين في المؤسسة",
+    "ethics": "الأخلاقيات"
   },
   "institution_admin": {
     "account_types": "أنواع الحسابات",

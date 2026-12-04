@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Cartera de ensayos",
     "trial_portfolio_desc": "Todos los ensayos de la institución — vista de pipeline",
     "users": "Usuarios",
-    "users_desc": "Gestiona las cuentas de usuario institucionales"
+    "users_desc": "Gestiona las cuentas de usuario institucionales",
+    "ethics": "Ética"
   },
   "institution_admin": {
     "account_types": "Tipos de Cuenta",

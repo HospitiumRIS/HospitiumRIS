@@ -2034,7 +2034,8 @@
     "trial_portfolio": "Portefólio de ensaios",
     "trial_portfolio_desc": "Todos os ensaios da instituição — vista de pipeline",
     "users": "Usuários",
-    "users_desc": "Gerencie as contas de usuário institucionais"
+    "users_desc": "Gerencie as contas de usuário institucionais",
+    "ethics": "Ética"
   },
   "institution_admin": {
     "account_types": "Tipos de Conta",

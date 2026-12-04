@@ -2060,7 +2060,8 @@
     "trial_portfolio": "Trial Portfolio",
     "trial_portfolio_desc": "All institutional trials — pipeline view",
     "users": "Users",
-    "users_desc": "Manage institutional user accounts"
+    "users_desc": "Manage institutional user accounts",
+    "ethics": "Ethics"
   },
   "institution_admin": {
     "account_types": "Account Types",
