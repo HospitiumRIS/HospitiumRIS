@@ -9,7 +9,6 @@ import {
   Card,
   CardContent,
   CardActionArea,
-  Paper,
   Skeleton,
   Dialog,
   DialogTitle,
@@ -22,9 +21,9 @@ import {
   Close as CloseIcon
 } from '@mui/icons-material';
 import dynamic from 'next/dynamic';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import PageHeader from '../common/PageHeader';
-import { useAuth } from '../AuthProvider';
+import ImportComplete from './ImportComplete';
 
 // Dynamically import tab components for code splitting
 const PubMedImport = dynamic(() => import('./ImportTabs/PubMedImport'), {
@@ -72,11 +71,6 @@ const CiteReadyImport = dynamic(() => import('./ImportTabs/CiteReadyImport'), {
   ssr: false
 });
 
-const ImportResults = dynamic(() => import('./ImportResults'), {
-  loading: () => <ResultsSkeleton />,
-  ssr: false
-});
-
 // Loading skeletons
 const TabSkeleton = () => (
   <Box sx={{ maxWidth: 600, py: 4 }}>
@@ -84,13 +78,6 @@ const TabSkeleton = () => (
     <Skeleton variant="rectangular" width="100%" height={56} sx={{ mb: 2 }} />
     <Skeleton variant="rectangular" width={200} height={36} />
   </Box>
-);
-
-const ResultsSkeleton = () => (
-  <Paper sx={{ p: 4, mt: 4 }}>
-    <Skeleton variant="text" width="40%" height={32} sx={{ mb: 2 }} />
-    <Skeleton variant="rectangular" width="100%" height={200} />
-  </Paper>
 );
 
 // Memoized import method card component
@@ -144,12 +131,13 @@ const ImportMethodCard = React.memo(({ method, onSelect }) => (
 ImportMethodCard.displayName = 'ImportMethodCard';
 
 // Main component
-const ImportPublications = ({ onImport }) => {
-  const { user } = useAuth();
+const ImportPublications = () => {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [modalOpen, setModalOpen] = useState(false);
   const [activeMethod, setActiveMethod] = useState('pubmed');
-  const [importResults, setImportResults] = useState([]);
+  // What the last import did (#225): shown as the completion screen in place of the sources.
+  const [summary, setSummary] = useState(null);
 
   // Deep-link support: e.g. the editor's Citation Menu links here with
   // ?tab=citeready to jump straight into a specific import source.
@@ -160,11 +148,6 @@ const ImportPublications = ({ onImport }) => {
       setModalOpen(true);
     }
   }, [searchParams]);
-
-  // Debug logging without hydration issues
-  React.useEffect(() => {
-    console.log('ImportPublications RENDER: importResults count:', importResults.length);
-  }, [importResults.length]);
 
   // Memoized import methods configuration
   const importMethods = useMemo(() => [
@@ -242,49 +225,26 @@ const ImportPublications = ({ onImport }) => {
     setModalOpen(false);
   }, []);
 
-  const handleImportSuccess = useCallback((results) => {
-    console.log('ImportPublications: Received import results:', results);
-    console.log('ImportPublications: Results length:', results?.length);
-    console.log('ImportPublications: Setting import results...');
-    
-    setImportResults(results);
-    
-    // Delay modal closing to ensure state update completes
-    setTimeout(() => {
-      console.log('ImportPublications: Closing modal after state update');
-      setModalOpen(false);
-    }, 50);
+  // A source tab finished saving: close its dialog and show what happened.
+  const handleImportComplete = useCallback((result) => {
+    setModalOpen(false);
+    setSummary(result);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const handleRemoveResult = useCallback((id) => {
-    setImportResults(prev => prev.filter(item => item.id !== id));
+  const handleImportMore = useCallback(() => {
+    setSummary(null);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const handleConfirmImport = useCallback(async () => {
-    try {
-      console.log('ImportPublications: Confirming import with:', {
-        publications: importResults,
-        method: activeMethod,
-        userId: user?.id
-      });
-      
-      if (onImport) {
-        await onImport({
-          publications: importResults,
-          method: activeMethod,
-          userId: user?.id
-        });
-      }
-      setImportResults([]);
-    } catch (error) {
-      console.error('Import failed:', error);
-    }
-  }, [onImport, importResults, activeMethod, user?.id]);
+  const handleGoToLibrary = useCallback(() => {
+    router.push('/researcher/publications/manage');
+  }, [router]);
 
   // Render active import component
   const renderImportComponent = () => {
     const commonProps = {
-      onImportSuccess: handleImportSuccess,
+      onImportComplete: handleImportComplete,
       color: PURPLE
     };
 
@@ -336,6 +296,10 @@ const ImportPublications = ({ onImport }) => {
       />
 
       <Container maxWidth="lg" sx={{ py: 4 }}>
+        {summary ? (
+          <ImportComplete summary={summary} onImportMore={handleImportMore} onGoToLibrary={handleGoToLibrary} />
+        ) : (
+        <>
         <Box sx={{ mb: 4 }}>
           <Typography variant="overline" sx={{ color: PURPLE, fontWeight: 700, letterSpacing: 1 }}>
             Databases
@@ -374,14 +338,7 @@ const ImportPublications = ({ onImport }) => {
           </Grid>
         </Box>
 
-        {importResults.length > 0 && (
-          <Suspense fallback={<ResultsSkeleton />}>
-            <ImportResults
-              results={importResults}
-              onRemove={handleRemoveResult}
-              onConfirmImport={handleConfirmImport}
-            />
-          </Suspense>
+        </>
         )}
 
         <Dialog

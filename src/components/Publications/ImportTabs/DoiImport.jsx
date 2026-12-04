@@ -18,7 +18,9 @@ import SearchResultsDialog from '../SearchResultsDialog';
 import PublicationPreviewDialog from '../PublicationPreviewDialog';
 import { importFromCrossref } from '../../../services/crossrefService';
 
-const DoiImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromPublications } from '../../../lib/import-summary';
+
+const DoiImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [keywords, setKeywords] = useState('');
@@ -137,6 +139,7 @@ const DoiImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
         setPreviewDialogOpen(false);
         setResultsDialogOpen(false);
         setImporting(false);
+        onImportComplete?.(summaryFromPublications({ skipped: [publication] }, { source: 'Crossref' }));
         return;
       }
 
@@ -210,7 +213,7 @@ const DoiImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
       
       // Convert to format expected by ImportResults and notify parent
-      onImportSuccess([publication]);
+      onImportComplete?.(summaryFromPublications({ added: [{ ...publication, id: importedPublicationId || publication.id }] }, { source: 'Crossref' }));
       
       // Close dialogs
       setPreviewDialogOpen(false);
@@ -226,7 +229,7 @@ const DoiImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setImporting(false);
     }
-  }, [onImportSuccess]);
+  }, [onImportComplete]);
 
   const handleKeyPress = useCallback((event) => {
     if (event.key === 'Enter' && !loading) {

@@ -19,7 +19,9 @@ import PublicationPreviewDialog from '../PublicationPreviewDialog';
 import MultiPublicationPreviewDialog from '../MultiPublicationPreviewDialog';
 import { searchAndFormatPubMed } from '../../../services/pubmedService';
 
-const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromPublications } from '../../../lib/import-summary';
+
+const PubMedImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [searchFields, setSearchFields] = useState({
     keywords: '',
@@ -197,6 +199,7 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
         setPreviewDialogOpen(false);
         setResultsDialogOpen(false);
         setImporting(false);
+        onImportComplete?.(summaryFromPublications({ skipped: [publication] }, { source: 'PubMed' }));
         return;
       }
 
@@ -294,7 +297,7 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
       
       // Convert to format expected by ImportResults and notify parent
-      onImportSuccess([publication]);
+      onImportComplete?.(summaryFromPublications({ added: [{ ...publication, id: importedPublicationId || publication.id }] }, { source: 'PubMed' }));
       
       // Close dialogs
       setPreviewDialogOpen(false);
@@ -310,7 +313,7 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setImporting(false);
     }
-  }, [onImportSuccess]);
+  }, [onImportComplete]);
 
   const handleImportMultiple = useCallback(async (publications, libraryId = null, folderAssignments = {}) => {
     setImporting(true);
@@ -318,9 +321,13 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       let successCount = 0;
       let failCount = 0;
       const importedByFolder = {};
+      const outcome = { added: [], skipped: [], failed: [] };
 
       for (const publication of publications) {
-        if (publication.inLibrary) continue;
+        if (publication.inLibrary) {
+          outcome.skipped.push(publication);
+          continue;
+        }
 
         try {
           const response = await fetch('/api/publications/import', {
@@ -340,14 +347,18 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
               importedByFolder[folderId].push(importedId);
             }
             successCount++;
+            outcome.added.push({ ...publication, id: importedId || publication.id });
           } else if (response.status === 409) {
             failCount++;
+            outcome.skipped.push(publication);
           } else {
             failCount++;
+            outcome.failed.push({ publication, reason: 'Could not be saved' });
           }
         } catch (error) {
           console.error(`Failed to import ${publication.title}:`, error);
           failCount++;
+          outcome.failed.push({ publication, reason: 'Could not be saved' });
         }
       }
 
@@ -367,22 +378,14 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
         }
       }
 
-      if (successCount > 0) {
-        const folderCount = Object.keys(importedByFolder).length;
-        setSnackbar({
-          open: true,
-          message: folderCount > 0
-            ? `Imported ${successCount} publication${successCount !== 1 ? 's' : ''} into ${folderCount} folder${folderCount !== 1 ? 's' : ''}${failCount > 0 ? `, ${failCount} skipped` : ''}`
-            : `Successfully imported ${successCount} publication${successCount !== 1 ? 's' : ''}${failCount > 0 ? `, ${failCount} failed` : ''}`,
-          severity: failCount > 0 ? 'warning' : 'success'
-        });
-        onImportSuccess(publications.slice(0, successCount));
-      } else {
+      if (successCount === 0 && failCount > 0 && !outcome.skipped.length) {
         setSnackbar({
           open: true,
           message: `Failed to import all ${publications.length} publication${publications.length !== 1 ? 's' : ''}`,
           severity: 'error'
         });
+      } else {
+        onImportComplete?.(summaryFromPublications(outcome, { source: 'PubMed' }));
       }
 
       setResultsDialogOpen(false);
@@ -397,7 +400,7 @@ const PubMedImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setImporting(false);
     }
-  }, [onImportSuccess]);
+  }, [onImportComplete]);
 
   const handleCloseResults = useCallback(() => {
     setResultsDialogOpen(false);

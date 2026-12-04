@@ -38,7 +38,9 @@ import {
 import { authenticateAndFetchCollections, fetchZoteroItems, transformZoteroItems } from '../../../services/zoteroService';
 import { getZoteroSettings, isZoteroConfigured, getZoteroCredentials } from '../../../utils/zoteroSettings';
 
-const ZoteroImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromResponse } from '../../../lib/import-summary';
+
+const ZoteroImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [apiKey, setApiKey] = useState('');
   const [userID, setUserID] = useState('');
@@ -189,6 +191,7 @@ const ZoteroImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
 
       const data = await response.json();
+      onImportComplete?.(summaryFromResponse(data, { source: 'Zotero', sent: selectedPubs }));
       
       setSnackbar({
         open: true,
@@ -210,7 +213,7 @@ const ZoteroImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setLoading(false);
     }
-  }, [publications, selectedPublications]);
+  }, [publications, selectedPublications, onImportComplete]);
 
   const handleCollectionChange = useCallback((event) => {
     const collectionKey = event.target.value;

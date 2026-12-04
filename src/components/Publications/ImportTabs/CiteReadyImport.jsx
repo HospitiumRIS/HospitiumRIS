@@ -41,7 +41,9 @@ import {
   flattenCiteReadyFolders
 } from '../../../services/citereadyService';
 
-const CiteReadyImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromResponse } from '../../../lib/import-summary';
+
+const CiteReadyImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
 
   const [checkingStatus, setCheckingStatus] = useState(true);
@@ -193,6 +195,7 @@ const CiteReadyImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       }
 
       const data = await response.json();
+      onImportComplete?.(summaryFromResponse(data, { source: 'CiteReady', sent: selected }));
 
       setSnackbar({
         open: true,
@@ -207,7 +210,7 @@ const CiteReadyImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     } finally {
       setImporting(false);
     }
-  }, [publications, selectedPublications]);
+  }, [publications, selectedPublications, onImportComplete]);
 
   const handleCloseSnackbar = useCallback((event, reason) => {
     if (reason === 'clickaway') return;

@@ -30,7 +30,9 @@ import {
   Info as InfoIcon
 } from '@mui/icons-material';
 
-const BibtexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
+import { summaryFromResponse } from '../../../lib/import-summary';
+
+const BibtexImport = ({ onImportComplete, color = '#8b6cbc' }) => {
   const { t } = useTranslation();
   const [bibtexContent, setBibtexContent] = useState('');
   const [loading, setLoading] = useState(false);
@@ -203,10 +205,14 @@ const BibtexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
     setError(null);
 
     try {
-      console.log('BibTeX: Sending publications to import:', parsedEntries);
-      
-      // Call the parent import function
-      onImportSuccess(parsedEntries);
+      const response = await fetch('/api/publications/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publications: parsedEntries, method: 'bibtex' }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Failed to import publications');
+      onImportComplete?.(summaryFromResponse(data, { source: 'BibTeX', sent: parsedEntries }));
       
       // Clear the local state after successful import trigger
       setShowPreview(false);
@@ -215,12 +221,12 @@ const BibtexImport = ({ onImportSuccess, color = '#8b6cbc' }) => {
       setFileName('');
       
     } catch (err) {
-      setError('Failed to import publications. Please try again.');
+      setError(err.message || 'Failed to import publications. Please try again.');
       console.error('BibTeX import failed:', err);
     } finally {
       setLoading(false);
     }
-  }, [parsedEntries, onImportSuccess]);
+  }, [parsedEntries, onImportComplete]);
 
   const handleContentChange = useCallback((event) => {
     const value = event.target.value;

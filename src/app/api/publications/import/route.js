@@ -28,6 +28,11 @@ export async function POST(request) {
 
     const createdPublications = [];
     const errors = [];
+    // Per-publication outcome for the completion screen (#225): index into the request.
+    const added = [];
+    const skipped = [];
+    const failed = [];
+    const brief = (p) => ({ title: p?.title || null, journal: p?.journal || null, year: p?.year || null, type: p?.type || null, authors: p?.authors || [] });
     const isSingle = publicationsToImport.length === 1;
 
     for (let i = 0; i < publicationsToImport.length; i++) {
@@ -36,6 +41,7 @@ export async function POST(request) {
       try {
         if (!pub.title) {
           errors.push(`Publication ${i + 1}: Missing title`);
+          failed.push({ index: i, ...brief(pub), reason: 'Missing title' });
           continue;
         }
 
@@ -56,11 +62,13 @@ export async function POST(request) {
               );
             }
             errors.push(`Publication ${i + 1}: Already in your library`);
+            skipped.push({ index: i, id: existingPublication.id, ...brief(existingPublication), reason: 'IN_LIBRARY' });
             continue;
           }
 
           await addPublicationToUserLibrary(user.id, existingPublication.id);
           createdPublications.push(existingPublication);
+          added.push({ index: i, id: existingPublication.id, ...brief(existingPublication) });
           continue;
         }
 
@@ -88,12 +96,15 @@ export async function POST(request) {
 
         await addPublicationToUserLibrary(user.id, createdPublication.id);
         createdPublications.push(createdPublication);
+        added.push({ index: i, id: createdPublication.id, ...brief(createdPublication) });
       } catch (pubError) {
         console.error(`Error importing publication ${i + 1}:`, pubError);
         if (pubError.code === 'P2002') {
           errors.push(`Publication ${i + 1}: Already exists in database`);
+          failed.push({ index: i, ...brief(pub), reason: 'Already exists in the database' });
         } else {
           errors.push(`Publication ${i + 1}: ${pubError.message}`);
+          failed.push({ index: i, ...brief(pub), reason: 'Could not be saved' });
         }
       }
     }
@@ -104,6 +115,9 @@ export async function POST(request) {
       total: publicationsToImport.length,
       publications: createdPublications,
       errors,
+      added,
+      skipped,
+      failed,
       message: `Successfully imported ${createdPublications.length} of ${publicationsToImport.length} publications`,
     };
 
