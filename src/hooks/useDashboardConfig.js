@@ -105,10 +105,6 @@ function buildInstitutionConfig(t) {
           category(t, 'nav_categories.ethics', [
             item(t, 'institution_nav.ethics_review', 'institution_nav.ethics_review_desc', '/institution/ethics/review', <EthicsReviewIcon sx={ICON_SM} />),
             item(t, 'institution_nav.ethics_register', 'institution_nav.ethics_register_desc', '/institution/ethics/applications', <IntegrityReportIcon sx={ICON_SM} />),
-            item(t, 'institution_nav.ethics_settings', 'institution_nav.ethics_settings_desc', '/institution/ethics/settings', <SettingsIcon sx={ICON_SM} />, {
-              labelDefault: 'Ethics workflow settings',
-              descDefault: 'Review stages and approvers for each type of change, and version policies',
-            }),
           ]),
           category(t, 'nav_categories.projects_finance', [
             item(t, 'institution_nav.project_tracking', 'institution_nav.project_tracking_desc', '/institution/projects', <AssessmentIcon sx={ICON_SM} />),
@@ -169,6 +165,12 @@ function buildInstitutionConfig(t) {
           ]),
           category(t, 'nav_categories.review_automation', [
             item(t, 'institution_nav.auto_review', 'institution_nav.auto_review_desc', '/institution/administration/auto-review', <SettingsIcon sx={ICON_SM} />),
+          ]),
+          category(t, 'nav_categories.ethics_administration', [
+            item(t, 'institution_nav.ethics_settings', 'institution_nav.ethics_settings_desc', '/institution/ethics/settings', <SettingsIcon sx={ICON_SM} />, {
+              labelDefault: 'Ethics workflow settings',
+              descDefault: 'Review stages and approvers for each type of change, and version policies',
+            }),
           ]),
         ],
       },
