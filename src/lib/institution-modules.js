@@ -19,7 +19,7 @@ export const INSTITUTION_MODULES = [
     key: 'projects',
     labelKey: 'institution.projects',
     defaultLabel: 'Projects',
-    description: 'Proposal review, ethics, and project tracking',
+    description: 'Proposal review, project tracking and the Ethics menu',
   },
   {
     key: 'clinical_trials',
