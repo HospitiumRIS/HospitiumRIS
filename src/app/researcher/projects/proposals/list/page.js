@@ -209,7 +209,7 @@ const ProposalsListPage = () => {
     if (!isProposalEditable(proposal)) return;
     router.push(proposal.submissionRoute === 'UPLOAD'
       ? `/researcher/projects/proposals/upload?id=${proposal.id}`
-      : `/researcher/projects/proposals/edit/${proposal.id}`);
+      : `/researcher/projects/proposals/create?id=${proposal.id}`);
     handleMenuClose();
   };
 
