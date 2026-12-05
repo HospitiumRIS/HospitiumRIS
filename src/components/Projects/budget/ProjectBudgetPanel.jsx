@@ -33,6 +33,7 @@ import {
 import { InstitutionModal, InstitutionModalBody, InstitutionModalHeader } from '@/components/GlobalAdmin/InstitutionModalShell';
 import { BurnChip, ExpenseStatusChip, PURPLE, SpendBar, btn, fmtDate, money } from './BudgetParts';
 import { ExpenseActionDialog, ExpenseDialog, LineDialog } from './BudgetDialogs';
+import { BudgetChangeDialog, ChangeHistory, ChangeRequests, PlanComparison } from './ProjectPlan';
 
 function Figure({ label, value, tone }) {
   return (
@@ -56,6 +57,7 @@ export function ProjectBudgetView({ projectId, onChanged, onLoaded }) {
   const [expenseMode, setExpenseMode] = useState(null); // 'office' | 'claim'
   const [action, setAction] = useState(null); // {expense, action}
   const [menu, setMenu] = useState(null); // {anchor, expense}
+  const [proposing, setProposing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +80,7 @@ export function ProjectBudgetView({ projectId, onChanged, onLoaded }) {
     setLineDialog(null);
     setExpenseMode(null);
     setAction(null);
+    setProposing(false);
     load();
     onChanged?.();
   };
@@ -117,7 +120,10 @@ export function ProjectBudgetView({ projectId, onChanged, onLoaded }) {
       {f.budget > 0 ? <SpendBar figures={f} width="100%" /> : null}
       {f.budgetSource === 'PROPOSAL' && perms.editLines ? <Alert severity="info">Using the proposal&apos;s total budget. Add budget lines to track spending by category.</Alert> : null}
       {f.budgetSource === 'NONE' ? <Alert severity="warning">No budget recorded for this project yet.{perms.editLines ? ' Add budget lines to start tracking.' : ''}</Alert> : null}
-      {f.differsFromProposal ? <Alert severity="warning">Budget lines add up to {m(f.linesTotal)}, but the approved proposal budget is {m(project.proposalBudget)}.</Alert> : null}
+      {f.differsFromProposal ? <Alert severity="warning">Budget lines add up to {m(f.linesTotal)}, but the {project.awardedAmount ? 'awarded amount' : 'approved proposal budget'} is {m(project.awardedAmount ?? project.proposalBudget)}.</Alert> : null}
+      {project.awardedAmount && project.proposalBudget && project.awardedAmount !== project.proposalBudget ? <Typography variant="body2" color="text.secondary">Awarded {m(project.awardedAmount)}; the proposal asked for {m(project.proposalBudget)}.</Typography> : null}
+
+      {data.plan ? <PlanComparison comparison={data.plan.comparison} currency={cur} /> : null}
 
       <Paper variant="outlined" sx={{ borderRadius: 2 }}>
         <Stack direction="row" alignItems="center" sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
@@ -186,6 +192,9 @@ export function ProjectBudgetView({ projectId, onChanged, onLoaded }) {
         ) : <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>No expenses yet.</Typography>}
       </Paper>
 
+      {data.plan ? <ChangeRequests projectId={projectId} requests={data.plan.requests} perms={perms} onPropose={() => setProposing(true)} onDone={done} onError={setError} /> : null}
+      {data.plan ? <ChangeHistory history={data.plan.history} /> : null}
+
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {menu?.canDecide ? <MenuItem onClick={() => { setAction({ expense: menu.expense, action: 'approve' }); setMenu(null); }}>Approve</MenuItem> : null}
         {menu?.canDecide ? <MenuItem onClick={() => { setAction({ expense: menu.expense, action: 'reject' }); setMenu(null); }}>Reject</MenuItem> : null}
@@ -195,6 +204,7 @@ export function ProjectBudgetView({ projectId, onChanged, onLoaded }) {
 
       <LineDialog open={Boolean(lineDialog)} projectId={projectId} line={lineDialog?.line} currency={cur} onClose={() => setLineDialog(null)} onSaved={done} />
       <ExpenseDialog open={Boolean(expenseMode)} projectId={projectId} mode={expenseMode} lines={lines} currency={cur} onClose={() => setExpenseMode(null)} onSaved={done} />
+      <BudgetChangeDialog open={proposing} projectId={projectId} lines={lines} currency={cur} onClose={() => setProposing(false)} onSaved={done} />
       <ExpenseActionDialog open={Boolean(action)} projectId={projectId} expense={action?.expense} action={action?.action} onClose={() => setAction(null)} onDone={done} />
     </Stack>
   );

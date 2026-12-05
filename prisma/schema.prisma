@@ -1226,6 +1226,11 @@ model Proposal {
   grantFollowUpUserId  String?
   grantTrackingNotes   String?             @db.Text
   grantTrackingHistory Json[]              @default([])
+  grantAwardedAmount   Decimal?            @db.Decimal(15, 2) // Set when the grant is awarded (#230)
+
+  // The project's original plan (#230): budget, dates and milestones as they stood at
+  // award (or at the first change, for projects without an external grant).
+  projectBaseline Json?
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -1251,6 +1256,10 @@ model Proposal {
   // Project budget and expenses (#179)
   budgetLines ProjectBudgetLine[]
   expenses    ProjectExpense[]
+
+  // Project plan changes and budget change requests (#230)
+  projectChanges       ProjectChange[]
+  budgetChangeRequests ProjectBudgetChangeRequest[]
 
   @@index([grantFollowUpUserId])
   @@index([grantTrackingStatus])
@@ -3553,6 +3562,46 @@ model ProjectBudgetLine {
 
   @@index([proposalId])
   @@map("project_budget_lines")
+}
+
+// Who changed what on a project's plan (#230): budget lines, milestones, award, baseline.
+model ProjectChange {
+  id         String   @id @default(cuid())
+  proposalId String
+  kind       String // BUDGET_LINE | MILESTONE | AWARD | BASELINE | BUDGET_REQUEST
+  action     String // ADDED | CHANGED | REMOVED | TAKEN | APPROVED | REJECTED | REQUESTED | WITHDRAWN
+  summary    String
+  before     Json?
+  after      Json?
+  byId       String?
+  byName     String?
+  createdAt  DateTime @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, createdAt])
+  @@map("project_changes")
+}
+
+// A researcher's proposed change to a project's budget lines (#230), applied when the
+// research office approves it.
+model ProjectBudgetChangeRequest {
+  id            String    @id @default(cuid())
+  proposalId    String
+  requestedById String
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED | WITHDRAWN
+  changes       Json // [{ op: ADD|UPDATE|REMOVE, lineId?, category?, description?, amount? }]
+  reason        String
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, status])
+  @@map("project_budget_change_requests")
 }
 
 // Money spent on a project (#179): recorded by the research office (APPROVED on entry)
