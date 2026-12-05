@@ -1228,6 +1228,11 @@ model Proposal {
   grantTrackingHistory Json[]              @default([])
   grantAwardedAmount   Decimal?            @db.Decimal(15, 2) // Set when the grant is awarded (#230)
 
+  // A running project's own status (Active | On Hold | Completed), separate from the
+  // proposal's review status, and its history.
+  projectStatus        String?
+  projectStatusHistory Json[]              @default([])
+
   // The project's original plan (#230): budget, dates and milestones as they stood at
   // award (or at the first change, for projects without an external grant).
   projectBaseline Json?

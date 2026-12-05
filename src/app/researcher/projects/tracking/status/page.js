@@ -75,6 +75,7 @@ import RowActions from '../../../../../components/common/RowActions';
 import StatusPill from '../../../../../components/common/StatusPill';
 import { FilterBar, StatCards, filterFieldSx, paginationSx } from '../../../../../components/common/ListPage';
 import TipTapEditor from '../../../../../components/common/TipTapEditor';
+import { PROJECT_STATUSES, projectStatusOf } from '../../../../../lib/project-status';
 
 const PURPLE = '#8b6cbc';
 const dialogLock = { disableScrollLock: true };
@@ -170,6 +171,7 @@ const STATUS_TONE = {
   Completed: 'progress',
   'On Hold': 'warning',
   Review: 'neutral',
+  'Not approved': 'danger',
 };
 
 const ITEM_TONE = {
@@ -240,14 +242,6 @@ const transformProposalToProject = (proposal) => {
   const daysUntilDeadline = end && !Number.isNaN(end.getTime())
     ? Math.ceil((end.getTime() - Date.now()) / 86400000)
     : null;
-  const statusMap = {
-    DRAFT: 'Planning',
-    SUBMITTED: 'Review',
-    UNDER_REVIEW: 'Review',
-    APPROVED: 'Active',
-    REJECTED: 'On Hold',
-    REVISION_REQUESTED: 'Planning',
-  };
   const pending = milestones.filter((item) => isPendingStatus(item.status));
   const team = [
     {
@@ -261,13 +255,17 @@ const transformProposalToProject = (proposal) => {
       affiliation: person.affiliation || person.institution || person.department || '',
     })),
   ];
-  const statusHistory = (proposal.otherRelatedFiles || []).filter((item) => item?.category === 'status_change');
+  // Older status changes were logged in otherRelatedFiles; newer ones in projectStatusHistory.
+  const statusHistory = [
+    ...(proposal.otherRelatedFiles || []).filter((item) => item?.category === 'status_change'),
+    ...(Array.isArray(proposal.projectStatusHistory) ? proposal.projectStatusHistory : []),
+  ].sort((a, b) => new Date(a.changedAt || 0) - new Date(b.changedAt || 0));
 
   return {
     id: proposal.id,
     title: proposal.title,
     description: proposal.abstract || proposal.researchObjectives || '',
-    status: statusMap[proposal.status] || 'Planning',
+    status: projectStatusOf(proposal),
     proposalStatus: proposal.status,
     progress,
     startDate: proposal.startDate || proposal.grantStartDate,
@@ -1036,7 +1034,7 @@ export default function ProjectStatusPage() {
                                 reserveMenuSpace={false}
                                 actions={[
                                   { key: 'view', label: 'View details', icon: <ViewIcon fontSize="small" />, onClick: () => { setSelectedProject(project); setDetailsTab(0); setViewDetailsDialog(true); } },
-                                  { key: 'update', label: 'Update status', icon: <EditIcon fontSize="small" />, onClick: () => openStatusUpdateDialog(project) },
+                                  ...(project.proposalStatus === 'APPROVED' ? [{ key: 'update', label: 'Update status', icon: <EditIcon fontSize="small" />, onClick: () => openStatusUpdateDialog(project) }] : []),
                                 ]}
                               />
                             </Box>
@@ -1201,10 +1199,7 @@ export default function ProjectStatusPage() {
               <FormControl fullWidth size="small">
                 <InputLabel>New status</InputLabel>
                 <Select value={statusUpdate.newStatus} label="New status" onChange={(event) => setStatusUpdate((prev) => ({ ...prev, newStatus: event.target.value }))}>
-                  <MenuItem value="Active">Active</MenuItem>
-                  <MenuItem value="Planning">Planning</MenuItem>
-                  <MenuItem value="On Hold">On hold</MenuItem>
-                  <MenuItem value="Completed">Completed</MenuItem>
+                  {PROJECT_STATUSES.map((value) => <MenuItem key={value} value={value}>{value === 'On Hold' ? 'On hold' : value}</MenuItem>)}
                 </Select>
               </FormControl>
               <TextField fullWidth size="small" type="date" label="Effective date" value={statusUpdate.effectiveDate} onChange={(event) => setStatusUpdate((prev) => ({ ...prev, effectiveDate: event.target.value }))} InputLabelProps={{ shrink: true }} />
