@@ -3182,7 +3182,7 @@ const CreateProposalPage = () => {
   return (
     <>
       <PageHeader
-        title={proposalId ? 'Continue proposal' : t('researcher.create_proposal')}
+        title={proposalId ? 'Edit proposal' : t('researcher.create_proposal')}
         description={t(
           'researcher.create_proposal_desc',
           'Drafts save automatically when you pause, click Save draft, or leave this page.'
