@@ -108,8 +108,12 @@ export async function ensureProposalInReviewPipeline(client, proposalId, { statu
       createdBy: { select: { secondaryInstitutionId: true, institution: { select: { id: true } } } },
     },
   });
-  const canPromote = ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED'].includes(proposal?.status);
-  const nextStatus = IN_REVIEW_STATUSES.includes(status) ? status : 'UNDER_REVIEW';
+  // Only a submission (status SUBMITTED or UNDER_REVIEW asked for) moves a proposal into
+  // review. Callers that only read the pipeline pass the proposal's own status; a
+  // proposal waiting on revisions must stay there until the researcher resubmits.
+  const submitting = IN_REVIEW_STATUSES.includes(status);
+  const canPromote = submitting && ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED'].includes(proposal?.status);
+  const nextStatus = submitting ? status : 'UNDER_REVIEW';
 
   if (existing) {
     if (canPromote && proposal.status !== nextStatus) {
@@ -131,6 +135,9 @@ export async function ensureProposalInReviewPipeline(client, proposalId, { statu
     }
     return existing;
   }
+
+  // Nothing to set up for a draft or a proposal waiting on revisions unless it is being submitted.
+  if (!submitting && !IN_REVIEW_STATUSES.includes(proposal?.status)) return null;
 
   const pipeline = await resolveReviewPipeline(client, await proposalInstitutionId(client, proposal));
   const firstStage = pipeline.stages?.[0] || null;
