@@ -96,9 +96,9 @@ export async function getCurrentStageProgress(client, proposalId) {
     where: { id: proposalId },
     select: { status: true },
   });
-  await ensureProposalInReviewPipeline(client, proposalId, {
-    status: proposal?.status === 'DRAFT' ? 'UNDER_REVIEW' : (proposal?.status || 'UNDER_REVIEW'),
-  });
+  // Reading the current stage never changes the proposal's status: pass its own status,
+  // so a proposal waiting on revisions (or a draft) is not pushed back into review.
+  await ensureProposalInReviewPipeline(client, proposalId, { status: proposal?.status || 'DRAFT' });
   const tracking = await client.proposalReviewTracking.findUnique({
     where: { proposalId },
     include: {
