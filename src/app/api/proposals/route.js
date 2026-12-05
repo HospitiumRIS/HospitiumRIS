@@ -7,7 +7,7 @@ import { userInstitutionId } from '../../../lib/proposals/scope.js';
 import { saveProposalDocument } from '../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields } from '../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../lib/proposal-review-pipeline.js';
-import { answersErrorBody, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
+import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
 
 
 const CREATE_STATUSES = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'];
@@ -143,6 +143,13 @@ export async function POST(request) {
         if (precheck.errors) {
             return NextResponse.json(answersErrorBody(precheck.errors), { status: 400 });
         }
+        // Upload route (#229): allowed at the institution, a PDF or Word document, the short form filled.
+        const upload = await checkUploadRoute(prisma, {
+            institutionId: userInstitutionId(user), body: proposalData, formData, status: createStatus,
+        });
+        if (upload.error) {
+            return NextResponse.json({ success: false, error: upload.error }, { status: 400 });
+        }
 
         let proposal = await prisma.proposal.create({
             data: {
@@ -191,6 +198,7 @@ export async function POST(request) {
 
                 // Researchers can only save a draft or submit; decisions belong to the review process
                 status: createStatus,
+                submissionRoute: upload.route,
 
                 // Owner and tenant, fixed at creation (tenant isolation)
                 createdById: user.id,
@@ -229,8 +237,12 @@ export async function POST(request) {
                 institutionId: userInstitutionId(user), status: createStatus, body: proposalData, formData,
                 user, proposalId: proposal.id, entityTenantId,
             });
+            const proposalDocument = upload.file
+                ? await saveProposalDocument('other', upload.file, { user, proposalId: proposal.id, entityTenantId })
+                : null;
             const prismaFileData = {
                 ...answers.data,
+                ...(proposalDocument ? { proposalDocument } : {}),
                 ...(uploadedFiles.ethicsDocuments.length ? { ethicsDocuments: uploadedFiles.ethicsDocuments } : {}),
                 ...(uploadedFiles.dataManagementPlan.length ? { dataManagementPlan: uploadedFiles.dataManagementPlan } : {}),
                 ...(uploadedFiles.otherRelatedFiles.length ? { otherRelatedFiles: uploadedFiles.otherRelatedFiles } : {}),

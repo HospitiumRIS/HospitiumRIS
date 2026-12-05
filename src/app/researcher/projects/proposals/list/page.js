@@ -59,6 +59,7 @@ import { useTranslation } from 'react-i18next';
 import PageHeader from '../../../../../components/common/PageHeader';
 import ProposalStatusCell from '../../../../../components/Proposals/ProposalStatusCell';
 import RowActions from '../../../../../components/common/RowActions';
+import NewProposalChooser from '../../../../../components/Proposals/NewProposalChooser';
 import { PurpleTableHead, TablePaper, paginationSx, zebraRowSx } from '../../../../../components/common/ListPage';
 
 // Tabs follow the proposal status (#researcher proposals list).
@@ -76,6 +77,7 @@ const ProposalsListPage = () => {
   const router = useRouter();
   
   // State management
+  const [chooserOpen, setChooserOpen] = useState(false);
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -202,15 +204,20 @@ const ProposalsListPage = () => {
   const isProposalEditable = (proposal) =>
     proposal?.status === 'DRAFT' || proposal?.status === 'REVISION_REQUESTED';
 
+  // Uploaded proposals (#229) reopen on the upload page.
   const handleEditProposal = (proposal) => {
     if (!isProposalEditable(proposal)) return;
-    router.push(`/researcher/projects/proposals/edit/${proposal.id}`);
+    router.push(proposal.submissionRoute === 'UPLOAD'
+      ? `/researcher/projects/proposals/upload?id=${proposal.id}`
+      : `/researcher/projects/proposals/edit/${proposal.id}`);
     handleMenuClose();
   };
 
   const handleContinueProposal = (proposal) => {
     // Navigate to create page with proposal ID to continue editing
-    router.push(`/researcher/projects/proposals/create?id=${proposal.id}`);
+    router.push(proposal.submissionRoute === 'UPLOAD'
+      ? `/researcher/projects/proposals/upload?id=${proposal.id}`
+      : `/researcher/projects/proposals/create?id=${proposal.id}`);
     handleMenuClose();
   };
 
@@ -366,7 +373,7 @@ const ProposalsListPage = () => {
             <Button
               variant="contained"
               startIcon={<AddIcon />}
-              onClick={() => router.push('/researcher/projects/proposals/create')}
+              onClick={() => setChooserOpen(true)}
               sx={{
                 bgcolor: 'rgba(255,255,255,0.15)',
                 backdropFilter: 'blur(10px)',
@@ -734,7 +741,7 @@ const ProposalsListPage = () => {
               variant="contained"
               size="large"
               startIcon={<AddIcon />}
-              onClick={() => router.push('/researcher/projects/proposals/create')}
+              onClick={() => setChooserOpen(true)}
               sx={{
                 background: 'linear-gradient(135deg, #764ba2 0%, #764ba2 100%)',
                 borderRadius: 3,
@@ -800,6 +807,11 @@ const ProposalsListPage = () => {
                             >
                               {proposal.title}
                             </Typography>
+                            {proposal.submissionRoute === 'UPLOAD' && (
+                              <Tooltip title="Submitted as an uploaded document">
+                                <Chip label="Uploaded file" size="small" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700, bgcolor: '#f1ecf8', color: '#5b3d8f', flexShrink: 0 }} />
+                              </Tooltip>
+                            )}
                             {needsAttention && (
                               <Tooltip title="Reviewers left feedback. Click the title to see it.">
                                 <WarningIcon sx={{ fontSize: 18, color: '#f59e0b', mt: 0.25, flexShrink: 0 }} />
@@ -1222,6 +1234,7 @@ const ProposalsListPage = () => {
             )}
           </DialogActions>
         </Dialog>
+        <NewProposalChooser open={chooserOpen} onClose={() => setChooserOpen(false)} />
       </Container>
     </>
   );

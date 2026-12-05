@@ -11,7 +11,7 @@ import {
 } from '../../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields, readProposalBudgetFields } from '../../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../lib/proposal-review-pipeline.js';
-import { answersErrorBody, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
+import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
 
 const prisma = new PrismaClient();
@@ -115,6 +115,19 @@ export async function GET(request, { params }) {
 
         // Combine all documents into a single array
         const allDocuments = [];
+        // Upload route (#229): the proposal itself comes first.
+        if (proposal.proposalDocument && typeof proposal.proposalDocument === 'object') {
+            const doc = proposal.proposalDocument;
+            allDocuments.push({
+                ...doc,
+                category: 'Proposal document',
+                fileName: doc.fileName || doc.originalName,
+                type: doc.mimeType || 'application/pdf',
+                size: doc.size,
+                url: proposalDocumentDisplayUrl(doc),
+                uploadedAt: doc.uploadedAt || proposal.updatedAt,
+            });
+        }
         
         // Add ethics documents
         if (proposal.ethicsDocuments && Array.isArray(proposal.ethicsDocuments)) {
@@ -341,6 +354,10 @@ export async function PUT(request, { params }) {
         if (precheck.errors) {
             return NextResponse.json(answersErrorBody(precheck.errors), { status: 400 });
         }
+        const upload = await checkUploadRoute(prisma, { ...answerArgs, proposal: existingProposal });
+        if (upload.error) {
+            return NextResponse.json({ success: false, error: upload.error }, { status: 400 });
+        }
 
         for (const { key, formField, prefix } of fileGroups) {
             for (const file of formData.getAll(formField)) {
@@ -393,6 +410,9 @@ export async function PUT(request, { params }) {
         try {
             const answers = await prepareProposalAnswers(prisma, { ...answerArgs, user: auth.user, proposalId: id, entityTenantId });
             Object.assign(updateData, answers.data);
+            if (upload.file) {
+                updateData.proposalDocument = await saveProposalDocument('other', upload.file, { user: auth.user, proposalId: id, entityTenantId });
+            }
         } catch (err) {
             return NextResponse.json({ error: err.message || 'Invalid file' }, { status: 400 });
         }

@@ -26,7 +26,7 @@ export async function GET(request, { params }) {
 
         let fileInfo = null;
 
-        for (const arr of [proposal.ethicsDocuments, proposal.dataManagementPlan, proposal.otherRelatedFiles, answerFiles(proposal.customAnswers)]) {
+        for (const arr of [proposal.ethicsDocuments, proposal.dataManagementPlan, proposal.otherRelatedFiles, answerFiles(proposal.customAnswers), proposal.proposalDocument ? [proposal.proposalDocument] : []]) {
             if (!arr) continue;
             fileInfo = arr.find((file) => sanitizeFileName(file.fileName) === fileName);
             if (fileInfo) break;

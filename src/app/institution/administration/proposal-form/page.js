@@ -103,6 +103,9 @@ export default function ProposalFormSettingsPage() {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState({});
+  // Ways researchers may submit (#229)
+  const [savedRoutes, setSavedRoutes] = useState(null);
+  const [routes, setRoutes] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -112,6 +115,8 @@ export default function ProposalFormSettingsPage() {
       if (!res.ok || !json.success) throw new Error(json.error || 'Could not load the proposal questions');
       setSaved(json.questions);
       setDraft(json.questions);
+      setSavedRoutes(json.routes);
+      setRoutes(json.routes);
       setInstitutionName(json.institution?.name || null);
     } catch (e) {
       setError(e.message);
@@ -119,7 +124,8 @@ export default function ProposalFormSettingsPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const dirty = useMemo(() => draft && saved && JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
+  const dirty = useMemo(() => Boolean(draft && saved && (JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(routes) !== JSON.stringify(savedRoutes))), [draft, saved, routes, savedRoutes]);
+  const noRoute = routes && !routes.form && !routes.upload;
   const cleaned = useMemo(() => normalizeQuestions(draft || []), [draft]);
   const problems = useMemo(() => questionSetErrors(cleaned), [cleaned]);
   const unnamed = (draft || []).filter((q) => !q.label.trim()).length;
@@ -128,12 +134,14 @@ export default function ProposalFormSettingsPage() {
     setSaving(true); setError(''); setNotice('');
     try {
       const res = await fetch('/api/institution/proposal-form', {
-        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: cleaned }),
+        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: cleaned, routes }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) throw new Error(json.error || 'Could not save');
       setSaved(json.questions);
       setDraft(json.questions);
+      setSavedRoutes(json.routes);
+      setRoutes(json.routes);
       setNotice(json.message || 'Saved.');
     } catch (e) {
       setError(e.message);
@@ -150,7 +158,7 @@ export default function ProposalFormSettingsPage() {
     <Box sx={{ bgcolor: '#f8fafc', minHeight: '100vh' }}>
       <PageHeader
         title="Proposal form"
-        description="Add your institution's own questions to project proposals. Researchers answer them before submitting."
+        description="Choose how researchers submit project proposals, and add your institution's own questions."
         icon={<QuestionsIcon sx={{ fontSize: 32 }} />}
         breadcrumbs={[
           { label: 'Home', icon: <HomeIcon sx={{ fontSize: 16 }} />, path: '/institution' },
@@ -158,8 +166,8 @@ export default function ProposalFormSettingsPage() {
         ]}
         actionButton={(
           <Stack direction="row" spacing={1}>
-            <Button variant="contained" startIcon={<ResetIcon />} disabled={!dirty || saving} onClick={() => setDraft(saved)} sx={whiteBtn}>Discard changes</Button>
-            <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />} disabled={!dirty || saving || problems.length > 0} onClick={save} sx={whiteBtn}>Save</Button>
+            <Button variant="contained" startIcon={<ResetIcon />} disabled={!dirty || saving} onClick={() => { setDraft(saved); setRoutes(savedRoutes); }} sx={whiteBtn}>Discard changes</Button>
+            <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />} disabled={!dirty || saving || problems.length > 0 || noRoute} onClick={save} sx={whiteBtn}>Save</Button>
           </Stack>
         )}
       />
@@ -172,11 +180,30 @@ export default function ProposalFormSettingsPage() {
         {draft ? (
           <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 420px' }, alignItems: 'start' }}>
             <Stack spacing={2}>
+              {routes ? (
+                <Paper sx={cardSx}>
+                  <Typography sx={{ fontWeight: 800, color: INK }}>How researchers can submit</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Both go to the same review. Drafts already started keep the way they were started.</Typography>
+                  {[
+                    { key: 'form', title: 'Fill in the form', text: 'The full 7-step proposal form in Hospitium.' },
+                    { key: 'upload', title: 'Upload a proposal file', text: 'A PDF or Word document plus a short form: title, summary, department, dates, team, funding and ethics.' },
+                  ].map((r) => (
+                    <FormControlLabel
+                      key={r.key}
+                      sx={{ display: 'flex', alignItems: 'flex-start', ml: 0, py: 0.75 }}
+                      control={<Switch checked={Boolean(routes[r.key])} onChange={(e) => setRoutes((x) => ({ ...x, [r.key]: e.target.checked }))} sx={{ mt: -0.5, '& .Mui-checked': { color: `${PURPLE} !important` }, '& .Mui-checked + .MuiSwitch-track': { bgcolor: `${PURPLE} !important` } }} />}
+                      label={<Box><Typography sx={{ fontWeight: 700, color: INK }}>{r.title}</Typography><Typography variant="body2" color="text.secondary">{r.text}</Typography></Box>}
+                    />
+                  ))}
+                  {noRoute ? <Alert severity="error" sx={{ mt: 1 }}>Keep at least one way to submit.</Alert> : null}
+                </Paper>
+              ) : null}
+
               <Paper sx={cardSx}>
                 <Typography sx={{ fontWeight: 800, color: INK }}>Your questions</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {draft.length ? `${draft.length} question${draft.length === 1 ? '' : 's'} · ${draft.filter((q) => q.required).length} required. ` : 'No questions yet. '}
-                  They appear in the Review step of the proposal form. Changes apply to drafts and new proposals; proposals already submitted keep the questions they were asked.
+                  They appear in the Review step of the proposal form and on the upload form. Changes apply to drafts and new proposals; proposals already submitted keep the questions they were asked.
                 </Typography>
               </Paper>
 

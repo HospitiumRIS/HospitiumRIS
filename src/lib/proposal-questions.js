@@ -87,9 +87,20 @@ export function questionSetErrors(questions = []) {
   return errors;
 }
 
+/**
+ * Ways researchers may submit a proposal (#229): the 7-step form and/or a document with a
+ * short form. Both are on by default; at least one always stays on.
+ */
+export function normalizeRoutes(input) {
+  const r = input && typeof input === 'object' ? input : {};
+  const form = r.form !== false;
+  const upload = r.upload !== false;
+  return form || upload ? { form, upload } : { form: true, upload: false };
+}
+
 /** An institution's proposal form settings, with defaults. */
 export function normalizeFormConfig(row = {}) {
-  return { questions: normalizeQuestions(row?.questions) };
+  return { questions: normalizeQuestions(row?.questions), routes: normalizeRoutes(row?.routes) };
 }
 
 /* ------------------------------------------------------------------ answers */

@@ -90,6 +90,7 @@ import TipTapEditor from '../../../../../components/common/TipTapEditor';
 import { useTranslation } from 'react-i18next';
 import { ProposalQuestionFields } from '../../../../../components/Proposals/ProposalQuestions';
 import { validateAnswers } from '../../../../../lib/proposal-questions';
+import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
 
 const RESEARCH_FIELDS = [
   'Cardiology',
@@ -109,41 +110,6 @@ const RESEARCH_FIELDS = [
   'Other'
 ];
 
-const DEPARTMENTS = [
-  'Medicine',
-  'Surgery', 
-  'Pediatrics',
-  'Cardiology',
-  'Neurology',
-  'Oncology',
-  'Psychiatry',
-  'Radiology',
-  'Pathology',
-  'Anesthesiology',
-  'Emergency Medicine',
-  'Family Medicine',
-  'Internal Medicine',
-  'Obstetrics and Gynecology',
-  'Orthopedics',
-  'Ophthalmology',
-  'Otolaryngology',
-  'Dermatology',
-  'Urology',
-  'Public Health',
-  'Nursing',
-  'Pharmacy',
-  'Dentistry',
-  'Physical Therapy',
-  'Occupational Therapy',
-  'Medical Technology',
-  'Health Administration',
-  'Biomedical Engineering',
-  'Clinical Research',
-  'Health Informatics',
-  'Rural Health',
-  'Artificial Intelligence',
-  'Diagnostic Imaging'
-];
 
 const DELIVERABLE_TYPES = [
   'Research Report',
@@ -188,23 +154,7 @@ const PROPOSAL_TYPES = [
   'Other'
 ];
 
-const FUNDING_SOURCES = [
-  'Internal Hospital Fund',
-  'National Health Institute',
-  'Government Research Grant',
-  'Private Industry Sponsor',
-  'Charitable Foundation',
-  'Academic Institution',
-  'Clinical Trial Sponsor',
-  'International Research Fund'
-];
 
-const CURRENCIES = [
-  { code: 'USD', name: 'US Dollar', symbol: '$' },
-  { code: 'EUR', name: 'Euro', symbol: '€' },
-  { code: 'GBP', name: 'GBP', symbol: '£' },
-  { code: 'KES', name: 'KES', symbol: 'KSh' },
-];
 const currencySymbol = (code) => CURRENCIES.find((item) => item.code === code)?.symbol || code || '';
 const fileDisplayName = (file) => file?.name || file?.originalName || file?.fileName || 'Document';
 const fileDisplaySize = (file) => {
@@ -498,6 +448,11 @@ const CreateProposalPage = () => {
       
       if (data.success) {
         const proposal = data.proposal;
+        // Uploaded proposals (#229) are edited on the upload page.
+        if (proposal?.submissionRoute === 'UPLOAD') {
+          router.replace(`/researcher/projects/proposals/upload?id=${proposal.id}`);
+          return;
+        }
         if (proposal.status && proposal.status !== 'DRAFT' && proposal.status !== 'REVISION_REQUESTED') {
           router.replace(`/researcher/projects/proposals/view/${id}`);
           return;

@@ -1205,6 +1205,11 @@ model Proposal {
   customQuestions Json?
   customAnswers   Json?
 
+  // Upload route (#229): FORM = written in the 7-step form; UPLOAD = a proposal document
+  // with a short form. proposalDocument is the uploaded file's metadata.
+  submissionRoute  String @default("FORM")
+  proposalDocument Json?
+
   // File uploads (stored as JSON with file metadata)
   ethicsDocuments    Json[] // Array of file metadata objects
   dataManagementPlan Json[] // Array of file metadata objects
@@ -1631,6 +1636,7 @@ model ProposalFormConfig {
   id            String   @id @default(cuid())
   institutionId String   @unique
   questions     Json     @default("[]") // [{ id, label, help, type, required, options, followUp }]
+  routes        Json     @default("{\"form\": true, \"upload\": true}") // Ways researchers may submit (#229)
   updatedById   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
