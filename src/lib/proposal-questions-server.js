@@ -4,6 +4,7 @@
  */
 import { saveProposalDocument } from './proposal-files.js';
 import { cleanAnswers, normalizeFormConfig, questionsForProposal, validateAnswers } from './proposal-questions.js';
+import { checkProposalDocument, routeAllowed, submissionRouteOf, validateUploadSubmission } from './proposal-upload.js';
 
 /** An institution's question set ({ questions }), empty when it has none. */
 export async function loadProposalFormConfig(prisma, institutionId) {
@@ -70,3 +71,28 @@ export const answersErrorBody = (errors) => ({
   error: `Answer the institution's questions before submitting: ${errors.map((e) => e.message.replace(/^(Answer|Upload): /, '')).join('; ')}.`,
   questionErrors: errors,
 });
+
+/**
+ * Upload route (#229): check the request's proposal document and route before anything is
+ * saved. Returns { error } (a message) or { route, file }. proposal: the row before this
+ * save, or null when creating. The route of an existing proposal never changes.
+ */
+export async function checkUploadRoute(prisma, { proposal = null, institutionId, body = {}, formData = null, status }) {
+  const config = await loadProposalFormConfig(prisma, institutionId);
+  const route = proposal ? submissionRouteOf(proposal.submissionRoute) : submissionRouteOf(body.submissionRoute);
+  if (!proposal && !routeAllowed(config.routes, route)) {
+    return { error: route === 'UPLOAD' ? 'Your institution does not accept uploaded proposals. Use the proposal form.' : 'Your institution asks for proposals to be uploaded as a document.' };
+  }
+  const raw = formData?.get?.('proposalDocument');
+  const file = raw && typeof raw === 'object' && raw.size ? raw : null;
+  if (file && route !== 'UPLOAD') return { error: 'Only uploaded proposals have a proposal document.' };
+  if (file) {
+    const check = checkProposalDocument(file.name, file.size);
+    if (!check.ok) return { error: check.error };
+  }
+  if (route === 'UPLOAD' && isSubmitting(status)) {
+    const v = validateUploadSubmission({ ...body, hasDocument: Boolean(file || proposal?.proposalDocument) });
+    if (!v.ok) return { error: v.errors.map((e) => e.message).join(' ') };
+  }
+  return { route, file };
+}

@@ -6,7 +6,7 @@ import { loadProposalFormConfig } from '@/lib/proposal-questions-server';
 
 /**
  * GET /api/proposals/questions - the signed-in researcher's institution questions for new
- * proposals (#228), and the institution's name for the form's heading.
+ * proposals (#228), the ways they may submit (#229), and the institution's name.
  */
 export async function GET(request) {
   try {
@@ -17,7 +17,7 @@ export async function GET(request) {
     const institution = institutionId
       ? await prisma.institution.findUnique({ where: { id: institutionId }, select: { name: true } }).catch(() => null)
       : null;
-    return NextResponse.json({ success: true, institutionName: institution?.name || null, questions: config.questions });
+    return NextResponse.json({ success: true, institutionName: institution?.name || null, questions: config.questions, routes: config.routes });
   } catch (error) {
     console.error('Error loading proposal questions:', error);
     return NextResponse.json({ success: false, error: 'Failed to load the institution questions' }, { status: 500 });

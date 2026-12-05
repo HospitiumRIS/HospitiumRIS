@@ -88,7 +88,7 @@ export default function ProposalViewPage() {
                   variant="outlined"
                   startIcon={<EditIcon />}
                   disabled={!canEdit}
-                  onClick={() => router.push(`/researcher/projects/proposals/edit/${params.id}`)}
+                  onClick={() => router.push(proposal?.submissionRoute === 'UPLOAD' ? `/researcher/projects/proposals/upload?id=${params.id}` : `/researcher/projects/proposals/edit/${params.id}`)}
                   sx={{ borderColor: 'white', color: 'white', textTransform: 'none', fontWeight: 700, '&.Mui-disabled': { borderColor: 'rgba(255,255,255,0.35)', color: 'rgba(255,255,255,0.55)' } }}
                 >
                   Edit

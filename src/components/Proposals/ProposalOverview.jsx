@@ -37,7 +37,8 @@ import ProgressFlow from './ProgressFlow';
 import ProposalDocumentPreviewModal from './ProposalDocumentPreviewModal';
 import ProposalReviewStatus from './ProposalReviewStatus';
 import ResearcherPanel from './ResearcherPanel';
-import { ProposalAnswers } from './ProposalQuestions';
+import { ProposalAnswers, answerFileHref } from './ProposalQuestions';
+import InlineDocumentPreview from '@/components/common/InlineDocumentPreview';
 import { PROPOSAL_STATUS_TONE } from './ProposalStatusCell';
 import { deliverableFlow, durationMonths, flowSummary, lifecycle, milestoneFlow, timeElapsed } from '@/lib/proposal-progress';
 import { isEmptyHtml } from '@/lib/safe-html';
@@ -223,6 +224,8 @@ export default function ProposalOverview({
 }) {
   const [tab, setTab] = useState('abstract');
   const [preview, setPreview] = useState(null);
+  const uploaded = proposal?.submissionRoute === 'UPLOAD';
+  const uploadedHref = uploaded ? answerFileHref(proposal.proposalDocument, proposal.id) : null;
   const [personOpen, setPersonOpen] = useState(null);
   const now = useMemo(() => new Date(), []);
   const milestones = useMemo(() => milestoneFlow(proposal.milestones, now), [proposal.milestones, now]);
@@ -242,7 +245,7 @@ export default function ProposalOverview({
     { id: 'impact', label: 'Impact', value: proposal.impactStatement },
     { id: 'ethics', label: 'Ethical considerations', value: proposal.ethicalConsiderationsOverview },
     { id: 'publications', label: 'Publication plans', value: proposal.publicationRelevance },
-  ].filter((s) => !isEmptyHtml(s.value));
+  ].filter((s) => !isEmptyHtml(s.value) && !(uploaded && s.id === 'abstract'));
   const activeTab = sections.some((s) => s.id === tab) ? tab : sections[0]?.id;
 
   const docs = useMemo(() => {
@@ -304,6 +307,29 @@ export default function ProposalOverview({
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' }, alignItems: 'start' }}>
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          {uploaded ? (
+            <Paper sx={cardSx}>
+              <CardTitle
+                icon={<FileIcon />}
+                title="Proposal document"
+                action={uploadedHref ? <Button size="small" href={uploadedHref} target="_blank" rel="noopener" endIcon={<OpenIcon sx={{ fontSize: 14 }} />} sx={{ textTransform: 'none', fontWeight: 700, color: PURPLE }}>Open</Button> : null}
+              />
+              {proposal.abstract ? <Typography variant="body2" sx={{ mb: 2, whiteSpace: 'pre-wrap', color: '#334155' }}>{proposal.abstract}</Typography> : null}
+              {proposal.proposalDocument ? (
+                /\.pdf$/i.test(fileName(proposal.proposalDocument))
+                  ? <InlineDocumentPreview url={uploadedHref} name={fileName(proposal.proposalDocument)} mimeType={proposal.proposalDocument.mimeType} height={760} />
+                  : (
+                    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 1.5, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+                      <FileIcon sx={{ color: PURPLE }} />
+                      <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{fileName(proposal.proposalDocument)}</Typography>
+                      <Button size="small" href={uploadedHref} target="_blank" rel="noopener" sx={{ textTransform: 'none', fontWeight: 700, color: PURPLE }}>Download to read</Button>
+                    </Stack>
+                  )
+              ) : <Typography variant="body2" color="text.secondary">No document uploaded yet.</Typography>}
+            </Paper>
+          ) : null}
+
+          {!uploaded || sections.length ? (
           <Paper sx={cardSx}>
             <CardTitle icon={<FileIcon />} title="About the study" />
             {sections.length ? (
@@ -315,11 +341,13 @@ export default function ProposalOverview({
               </>
             ) : <Typography variant="body2" color="text.secondary">No study description yet.</Typography>}
           </Paper>
+          ) : null}
 
           <ProposalAnswers proposal={proposal} onPreview={setPreview} />
 
-          <ProgressFlow title="Milestones" icon={<MilestoneIcon fontSize="small" />} kind="milestone" items={milestones} emptyText="No milestones planned." />
-          <ProgressFlow
+          {/* Uploaded proposals (#229) have milestones and deliverables only once added. */}
+          {!uploaded || milestones.length ? <ProgressFlow title="Milestones" icon={<MilestoneIcon fontSize="small" />} kind="milestone" items={milestones} emptyText="No milestones planned." /> : null}
+          {!uploaded || deliverables.length ? <ProgressFlow
             title="Deliverables"
             icon={<DeliverableIcon fontSize="small" />}
             kind="deliverable"
@@ -327,7 +355,7 @@ export default function ProposalOverview({
             canMark={canMarkDeliverables && approved}
             onMark={markDeliverable}
             emptyText="No deliverables planned."
-          />
+          /> : null}
         </Stack>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>

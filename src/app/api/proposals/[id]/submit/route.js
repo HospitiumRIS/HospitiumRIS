@@ -5,6 +5,7 @@ import { ensureProposalInReviewPipeline } from '../../../../../lib/proposal-revi
 import { loadProposalFormConfig } from '../../../../../lib/proposal-questions-server.js';
 import { questionsForProposal, validateAnswers } from '../../../../../lib/proposal-questions.js';
 import { userInstitutionId } from '../../../../../lib/proposals/scope.js';
+import { isUploadProposal, validateUploadSubmission } from '../../../../../lib/proposal-upload.js';
 
 /** POST: submit a proposal for review. Only the people on the proposal (#6). */
 export async function POST(request, { params }) {
@@ -34,6 +35,12 @@ export async function POST(request, { params }) {
         { error: 'This proposal cannot be submitted for review' },
         { status: 400 }
       );
+    }
+
+    // Upload route (#229): the document and the short form must be complete.
+    if (isUploadProposal(proposal)) {
+      const v = validateUploadSubmission(proposal);
+      if (!v.ok) return NextResponse.json({ error: v.errors.map((e) => e.message).join(' ') }, { status: 400 });
     }
 
     // Institution questions (#228): required answers must be in before review starts.

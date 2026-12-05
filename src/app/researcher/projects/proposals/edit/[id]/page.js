@@ -282,6 +282,11 @@ const EditProposalPage = () => {
         
         if (data.success) {
           const proposal = data.proposal;
+          // Uploaded proposals (#229) are edited on the upload page.
+          if (proposal?.submissionRoute === 'UPLOAD') {
+            router.replace(`/researcher/projects/proposals/upload?id=${proposal.id}`);
+            return;
+          }
           if (proposal.status && proposal.status !== 'DRAFT' && proposal.status !== 'REVISION_REQUESTED') {
             router.replace(`/researcher/projects/proposals/view/${proposalId}`);
             return;
