@@ -140,6 +140,10 @@ export default function GrantTrackerPage() {
     grantAppliedOn: '',
     grantFollowUpUserId: '',
     grantTrackingNotes: '',
+    grantAwardedAmount: '',
+    grantNumber: '',
+    grantStartDate: '',
+    grantEndDate: '',
   });
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState('');
@@ -209,6 +213,10 @@ export default function GrantTrackerPage() {
       grantAppliedOn: toDateInput(proposal.grantAppliedOn) || (proposal.grantTrackingStatus === 'NOT_APPLIED' ? '' : toDateInput(new Date())),
       grantFollowUpUserId: proposal.grantFollowUpUserId || '',
       grantTrackingNotes: proposal.grantTrackingNotes || '',
+      grantAwardedAmount: proposal.grantAwardedAmount != null ? String(proposal.grantAwardedAmount) : '',
+      grantNumber: proposal.grantNumber || '',
+      grantStartDate: toDateInput(proposal.grantStartDate),
+      grantEndDate: toDateInput(proposal.grantEndDate),
     });
     setDialogOpen(true);
   };
@@ -217,6 +225,8 @@ export default function GrantTrackerPage() {
     setForm((prev) => ({
       ...prev,
       grantTrackingStatus: nextStatus,
+      // Awarded: start from what was applied for (#230).
+      grantAwardedAmount: nextStatus === 'AWARDED' && !prev.grantAwardedAmount ? prev.grantRequestedAmount : prev.grantAwardedAmount,
       grantAppliedOn:
         nextStatus === 'NOT_APPLIED'
           ? ''
@@ -236,6 +246,12 @@ export default function GrantTrackerPage() {
         grantAppliedOn: form.grantAppliedOn || null,
         grantFollowUpUserId: form.grantFollowUpUserId || null,
         grantTrackingNotes: form.grantTrackingNotes,
+        ...(form.grantTrackingStatus === 'AWARDED' ? {
+          grantAwardedAmount: form.grantAwardedAmount === '' ? null : Number(form.grantAwardedAmount),
+          grantNumber: form.grantNumber,
+          grantStartDate: form.grantStartDate || null,
+          grantEndDate: form.grantEndDate || null,
+        } : {}),
       };
       const response = await fetch(`/api/researcher/grant-tracker/${selected.id}`, {
         method: 'PATCH',
@@ -370,6 +386,11 @@ export default function GrantTrackerPage() {
                             ? '—'
                             : formatMoney(proposal.grantRequestedAmount)}
                         </Typography>
+                        {proposal.grantTrackingStatus === 'AWARDED' && proposal.grantAwardedAmount != null && (
+                          <Typography variant="caption" sx={{ color: '#15803d', fontWeight: 600, display: 'block' }}>
+                            Awarded {formatMoney(proposal.grantAwardedAmount)}{proposal.grantNumber ? ` · ${proposal.grantNumber}` : ''}
+                          </Typography>
+                        )}
                         {proposal.grantTrackingStatus === 'NOT_APPLIED' && proposal.totalBudgetAmount != null && (
                           <Typography variant="caption" color="text.secondary">
                             Budget {formatMoney(proposal.totalBudgetAmount)}
@@ -390,6 +411,11 @@ export default function GrantTrackerPage() {
                       </TableCell>
                       <TableCell>
                         <StatusChip status={proposal.grantTrackingStatus} />
+                        {proposal.grantTrackingStatus === 'AWARDED' && (
+                          <Typography component="a" href={`/researcher/projects/budget/view/${proposal.id}`} variant="caption" sx={{ display: 'block', mt: 0.5, color: '#8b6cbc', fontWeight: 700, textDecoration: 'none' }}>
+                            Project budget →
+                          </Typography>
+                        )}
                       </TableCell>
                       <TableCell>
                         {proposal.grantFollowUpUser ? (
@@ -493,6 +519,27 @@ export default function GrantTrackerPage() {
               required={needsApplicationDetails}
               disabled={form.grantTrackingStatus === 'NOT_APPLIED'}
             />
+            {form.grantTrackingStatus === 'AWARDED' ? (
+              <Box sx={{ p: 2, borderRadius: 2, bgcolor: 'rgba(21, 128, 61, 0.06)', border: '1px solid rgba(21, 128, 61, 0.25)' }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#15803d', mb: 0.5 }}>Award</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                  The awarded amount and grant dates become the project&apos;s budget and dates. The project&apos;s original plan is recorded now, for comparison later.
+                </Typography>
+                <Stack spacing={2}>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField
+                      label={`Amount awarded${selected?.budgetCurrency ? ` (${selected.budgetCurrency})` : ''}`} type="number" required sx={{ flex: 1 }}
+                      value={form.grantAwardedAmount} onChange={(e) => setForm((prev) => ({ ...prev, grantAwardedAmount: e.target.value }))}
+                    />
+                    <TextField label="Grant number" sx={{ flex: 1 }} value={form.grantNumber} onChange={(e) => setForm((prev) => ({ ...prev, grantNumber: e.target.value }))} helperText="If the funder has given one" />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="Grant start" type="date" required InputLabelProps={{ shrink: true }} sx={{ flex: 1 }} value={form.grantStartDate} onChange={(e) => setForm((prev) => ({ ...prev, grantStartDate: e.target.value }))} />
+                    <TextField label="Grant end" type="date" required InputLabelProps={{ shrink: true }} sx={{ flex: 1 }} value={form.grantEndDate} onChange={(e) => setForm((prev) => ({ ...prev, grantEndDate: e.target.value }))} />
+                  </Stack>
+                </Stack>
+              </Box>
+            ) : null}
             <Autocomplete
               options={colleagues}
               value={selectedColleague}

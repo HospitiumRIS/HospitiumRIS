@@ -52,6 +52,9 @@ const money = (v, c = 'USD') => {
   try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'USD', maximumFractionDigits: 0 }).format(Number(v)); } catch { return `${c} ${Number(v).toLocaleString()}`; }
 };
 const initials = (n) => String(n || '?').split(' ').filter(Boolean).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
+const fmtMoney = (v, cur) => {
+  try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: (cur || 'USD').toUpperCase(), maximumFractionDigits: 0 }).format(Number(v)); } catch { return `${cur || ''} ${Number(v).toLocaleString('en-GB')}`.trim(); }
+};
 const fileName = (f) => f?.originalName || f?.fileName || f?.name || 'Document';
 const fileHref = (f, ethicsId) => {
   if (f?.url) return f.url;
@@ -378,6 +381,8 @@ export default function ProposalOverview({
             </Box>
             <Stack spacing={1.25}>
               {[
+                ['Grant', approved && proposal.grantTrackingStatus && proposal.grantTrackingStatus !== 'NOT_APPLIED' ? humanizeStatus(proposal.grantTrackingStatus) : null],
+                ['Awarded', proposal.grantAwardedAmount ? fmtMoney(proposal.grantAwardedAmount, proposal.budgetCurrency) : null],
                 ['Funder', proposal.fundingInstitution],
                 ['Funding source', proposal.fundingSource],
                 ['Grant number', proposal.grantNumber],

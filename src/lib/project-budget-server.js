@@ -5,6 +5,8 @@ import { PROPOSAL_ACCESS_SELECT, canAccessProposal, findCoInvestigatorProposalId
 import { isPersonallyInvolved, personalProposalWhere, userInstitutionId } from '@/lib/proposals/scope';
 import { uploadServerSide } from '@/lib/storage/files-service';
 import { budgetFigures, budgetPermissions, expenseTransition, portfolioFigures, validateBudgetLine, validateExpense } from '@/lib/project-budget';
+import { projectTotal } from '@/lib/project-plan';
+import { ensureBaseline, loadPlan, logChange } from '@/lib/project-plan-server';
 
 const json = (body, status = 200) => NextResponse.json(body, { status });
 const fullName = (u) => (u ? `${u.givenName || ''} ${u.familyName || ''}`.trim() || u.email : null);
@@ -18,6 +20,7 @@ const PROJECT_SELECT = {
   fundingInstitution: true,
   grantNumber: true,
   totalBudgetAmount: true,
+  grantAwardedAmount: true,
   budgetCurrency: true,
   startDate: true,
   endDate: true,
@@ -37,7 +40,8 @@ export async function projectBudgetContext(request, proposalId) {
   const perms = budgetPermissions(user, { inScope: await canAccessProposal(user, proposal), involved: isPersonallyInvolved(user, proposal) });
   if (!perms.view) return { error: json({ error: 'Project not found' }, 404) };
   if (proposal.status !== 'APPROVED') return { error: json({ error: 'Only approved projects have a budget' }, 409) };
-  return { user, proposal, perms };
+  // Researchers on the project propose budget changes; the office decides them (#230).
+  return { user, proposal, perms: { ...perms, requestChange: Boolean(perms.claim && !perms.editLines) } };
 }
 
 const projectDates = (p) => ({ startDate: p.grantStartDate || p.startDate, endDate: p.grantEndDate || p.endDate });
@@ -86,13 +90,14 @@ export async function loadProjectBudget(ctx, now = new Date()) {
   const visible = ctx.perms.decide ? expenses : expenses.filter((e) => e.status === 'APPROVED' || e.submittedById === ctx.user.id);
   const nameMap = await names(visible.flatMap((e) => [e.submittedById, e.decidedById]));
   const lineMap = new Map(lines.map((l) => [l.id, l.category]));
-  const figures = budgetFigures({ totalBudget: proposal.totalBudgetAmount ? Number(proposal.totalBudgetAmount) : null, lines, expenses, ...projectDates(proposal) }, now);
+  const figures = budgetFigures({ totalBudget: projectTotal(proposal), lines, expenses, ...projectDates(proposal) }, now);
   return {
     project: {
       id: proposal.id,
       title: proposal.title,
       currency: currencyOf(proposal),
       proposalBudget: proposal.totalBudgetAmount ? Number(proposal.totalBudgetAmount) : null,
+      awardedAmount: proposal.grantAwardedAmount ? Number(proposal.grantAwardedAmount) : null,
       funder: proposal.fundingInstitution || proposal.fundingSource || null,
       grantNumber: proposal.grantNumber || null,
       ...projectDates(proposal),
@@ -101,6 +106,7 @@ export async function loadProjectBudget(ctx, now = new Date()) {
     expenses: visible.map((e) => ({ ...expenseOut(e, nameMap, lineMap), mine: e.submittedById === ctx.user.id })),
     figures,
     permissions: ctx.perms,
+    plan: await loadPlan(proposal.id, lines, ctx.user),
   };
 }
 
@@ -108,25 +114,36 @@ export async function createLine(ctx, body) {
   if (!ctx.perms.editLines) return { status: 403, error: 'Only the research office can edit the budget' };
   const v = validateBudgetLine(body);
   if (!v.ok) return { status: 400, error: v.error };
+  await ensureBaseline(prisma, ctx.proposal.id, 'FIRST_CHANGE', ctx.user);
   const line = await prisma.projectBudgetLine.create({ data: { ...v.data, proposalId: ctx.proposal.id, createdById: ctx.user.id } });
+  await logChange(prisma, { proposalId: ctx.proposal.id, kind: 'BUDGET_LINE', action: 'ADDED', user: ctx.user, after: v.data, summary: `Budget line added: ${v.data.category}, ${currencyOf(ctx.proposal)} ${v.data.amount.toLocaleString('en-US')}` });
   return { line };
 }
 
 export async function updateLine(ctx, lineId, body) {
   if (!ctx.perms.editLines) return { status: 403, error: 'Only the research office can edit the budget' };
-  const found = await prisma.projectBudgetLine.findFirst({ where: { id: lineId, proposalId: ctx.proposal.id }, select: { id: true } });
+  const found = await prisma.projectBudgetLine.findFirst({ where: { id: lineId, proposalId: ctx.proposal.id } });
   if (!found) return { status: 404, error: 'Budget line not found' };
   const v = validateBudgetLine(body);
   if (!v.ok) return { status: 400, error: v.error };
-  return { line: await prisma.projectBudgetLine.update({ where: { id: lineId }, data: v.data }) };
+  await ensureBaseline(prisma, ctx.proposal.id, 'FIRST_CHANGE', ctx.user);
+  const line = await prisma.projectBudgetLine.update({ where: { id: lineId }, data: v.data });
+  const before = { category: found.category, description: found.description, amount: Number(found.amount) };
+  await logChange(prisma, {
+    proposalId: ctx.proposal.id, kind: 'BUDGET_LINE', action: 'CHANGED', user: ctx.user, before, after: v.data,
+    summary: `Budget line ${found.category}${found.category !== v.data.category ? ` renamed to ${v.data.category}` : ''}: ${before.amount.toLocaleString('en-US')} → ${v.data.amount.toLocaleString('en-US')}`,
+  });
+  return { line };
 }
 
 export async function deleteLine(ctx, lineId) {
   if (!ctx.perms.editLines) return { status: 403, error: 'Only the research office can edit the budget' };
-  const found = await prisma.projectBudgetLine.findFirst({ where: { id: lineId, proposalId: ctx.proposal.id }, select: { id: true } });
+  const found = await prisma.projectBudgetLine.findFirst({ where: { id: lineId, proposalId: ctx.proposal.id } });
   if (!found) return { status: 404, error: 'Budget line not found' };
+  await ensureBaseline(prisma, ctx.proposal.id, 'FIRST_CHANGE', ctx.user);
   // Expenses on the line stay, as unallocated.
   await prisma.projectBudgetLine.delete({ where: { id: lineId } });
+  await logChange(prisma, { proposalId: ctx.proposal.id, kind: 'BUDGET_LINE', action: 'REMOVED', user: ctx.user, before: { category: found.category, amount: Number(found.amount) }, summary: `Budget line removed: ${found.category} (${Number(found.amount).toLocaleString('en-US')})` });
   return { ok: true };
 }
 
@@ -219,7 +236,7 @@ export async function loadInstitutionBudget(institutionId, now = new Date()) {
     currency: currencyOf(p),
     ...projectDates(p),
     lineCount: (linesBy.get(p.id) || []).length,
-    figures: budgetFigures({ totalBudget: p.totalBudgetAmount ? Number(p.totalBudgetAmount) : null, lines: linesBy.get(p.id) || [], expenses: expBy.get(p.id) || [], ...projectDates(p) }, now),
+    figures: budgetFigures({ totalBudget: projectTotal(p), lines: linesBy.get(p.id) || [], expenses: expBy.get(p.id) || [], ...projectDates(p) }, now),
   }));
   const titles = new Map(proposals.map((p) => [p.id, p.title]));
   const nameMap = await names(expenses.flatMap((e) => [e.submittedById, e.decidedById]));
@@ -255,7 +272,7 @@ export async function loadMyBudgets(user, now = new Date()) {
       funder: p.fundingInstitution || p.fundingSource || null,
       ...projectDates(p),
       myPendingClaims: own.filter((e) => e.status === 'SUBMITTED' && e.submittedById === user.id).length,
-      figures: budgetFigures({ totalBudget: p.totalBudgetAmount ? Number(p.totalBudgetAmount) : null, lines: lines.filter((l) => l.proposalId === p.id), expenses: own, ...projectDates(p) }, now),
+      figures: budgetFigures({ totalBudget: projectTotal(p), lines: lines.filter((l) => l.proposalId === p.id), expenses: own, ...projectDates(p) }, now),
     };
   });
 }

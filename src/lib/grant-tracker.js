@@ -68,6 +68,11 @@ export function serializeGrantTrackerProposal(proposal) {
     grantTrackingHistory: Array.isArray(proposal.grantTrackingHistory)
       ? proposal.grantTrackingHistory
       : [],
+    grantAwardedAmount: toMoneyNumber(proposal.grantAwardedAmount),
+    grantNumber: proposal.grantNumber || null,
+    grantStartDate: toIsoDate(proposal.grantStartDate),
+    grantEndDate: toIsoDate(proposal.grantEndDate),
+    budgetCurrency: proposal.budgetCurrency || null,
     approvedAt: toIsoDate(proposal.updatedAt),
     createdAt: toIsoDate(proposal.createdAt),
     updatedAt: toIsoDate(proposal.updatedAt),
@@ -75,7 +80,8 @@ export function serializeGrantTrackerProposal(proposal) {
 }
 
 export function approvedProposalWhere(user) {
-  const orClauses = [{ grantFollowUpUserId: user.id }];
+  // The researcher who created the proposal sees it too, with or without ORCID (#230).
+  const orClauses = [{ grantFollowUpUserId: user.id }, { createdById: user.id }];
   if (user.orcidId) {
     orClauses.push({ principalInvestigatorOrcid: user.orcidId });
   }
@@ -89,6 +95,7 @@ export function approvedProposalWhere(user) {
 export function userCanAccessProposal(user, proposal) {
   if (!user || !proposal) return false;
   if (proposal.grantFollowUpUserId && proposal.grantFollowUpUserId === user.id) return true;
+  if (proposal.createdById && proposal.createdById === user.id) return true;
   if (user.orcidId && proposal.principalInvestigatorOrcid === user.orcidId) return true;
   return false;
 }
@@ -157,7 +164,7 @@ export function validateGrantTrackerUpdate(body = {}) {
 }
 
 function accessSql(user) {
-  const clauses = [Prisma.sql`p."grantFollowUpUserId" = ${user.id}`];
+  const clauses = [Prisma.sql`p."grantFollowUpUserId" = ${user.id}`, Prisma.sql`p."createdById" = ${user.id}`];
   if (user.orcidId) {
     clauses.push(Prisma.sql`p."principalInvestigatorOrcid" = ${user.orcidId}`);
   }
@@ -191,6 +198,11 @@ function mapTrackerRow(row) {
     grantFollowUpUser: followUpUser,
     grantTrackingNotes: row.grantTrackingNotes,
     grantTrackingHistory: row.grantTrackingHistory,
+    grantAwardedAmount: row.grantAwardedAmount,
+    grantNumber: row.grantNumber,
+    grantStartDate: row.grantStartDate,
+    grantEndDate: row.grantEndDate,
+    budgetCurrency: row.budgetCurrency,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
@@ -213,6 +225,11 @@ export async function listGrantTrackerProposals(user) {
       p."grantFollowUpUserId",
       p."grantTrackingNotes",
       p."grantTrackingHistory",
+      p."grantAwardedAmount",
+      p."grantNumber",
+      p."grantStartDate",
+      p."grantEndDate",
+      p."budgetCurrency",
       p."createdAt",
       p."updatedAt",
       u.id AS follow_id,
@@ -246,6 +263,11 @@ export async function findGrantTrackerProposal(id, user) {
       p."grantFollowUpUserId",
       p."grantTrackingNotes",
       p."grantTrackingHistory",
+      p."grantAwardedAmount",
+      p."grantNumber",
+      p."grantStartDate",
+      p."grantEndDate",
+      p."budgetCurrency",
       p."createdAt",
       p."updatedAt",
       u.id AS follow_id,

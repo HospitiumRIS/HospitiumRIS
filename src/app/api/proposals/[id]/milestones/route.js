@@ -6,6 +6,23 @@ import {
   saveProposalDocument,
   resolveProposalTenantId,
 } from '../../../../../lib/proposal-files.js';
+import { ensureBaseline, logChange } from '../../../../../lib/project-plan-server.js';
+import { describeMilestoneEdit } from '../../../../../lib/project-plan.js';
+
+/**
+ * On a running project (approved proposal), record the original plan before the first
+ * change and log who changed which milestone (#230).
+ */
+async function trackMilestoneChange(proposal, user, before, after) {
+  if (proposal.status !== 'APPROVED') return;
+  const summary = describeMilestoneEdit(before, after);
+  if (!summary) return;
+  await logChange(prisma, {
+    proposalId: proposal.id, kind: 'MILESTONE', action: before ? (after ? 'CHANGED' : 'REMOVED') : 'ADDED', user, summary,
+    before: before ? { title: before.title, dueDate: before.dueDate || before.targetDate || null, status: before.status || null } : null,
+    after: after ? { title: after.title, dueDate: after.dueDate || after.targetDate || null, status: after.status || null } : null,
+  });
+}
 
 async function saveMilestoneDocuments(files, options) {
   const saved = [];
@@ -90,10 +107,13 @@ export async function POST(request, { params }) {
 
     milestones.push(newMilestone);
 
+    if (authResult.proposal.status === 'APPROVED') await ensureBaseline(prisma, id, 'FIRST_CHANGE', authResult.user);
     const updatedProposal = await prisma.proposal.update({
       where: { id },
       data: { milestones },
     });
+
+    await trackMilestoneChange(authResult.proposal, authResult.user, null, newMilestone);
 
     return NextResponse.json({
       success: true,
@@ -170,10 +190,14 @@ export async function PATCH(request, { params }) {
       updatedAt: new Date().toISOString(),
     };
 
+    if (authResult.proposal.status === 'APPROVED' && describeMilestoneEdit(existing, milestones[milestoneIndex])) {
+      await ensureBaseline(prisma, id, 'FIRST_CHANGE', authResult.user);
+    }
     const updatedProposal = await prisma.proposal.update({
       where: { id },
       data: { milestones },
     });
+    await trackMilestoneChange(authResult.proposal, authResult.user, existing, milestones[milestoneIndex]);
 
     return NextResponse.json({
       success: true,
