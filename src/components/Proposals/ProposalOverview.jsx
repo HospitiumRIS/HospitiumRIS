@@ -224,6 +224,8 @@ export default function ProposalOverview({
   profileSummaryUrl,
   canMarkDeliverables = false,
   onDeliverablesChange,
+  // Pages with a review panel show the pipeline there instead.
+  showReviewProgress = true,
 }) {
   const [tab, setTab] = useState('abstract');
   const [preview, setPreview] = useState(null);
@@ -362,7 +364,7 @@ export default function ProposalOverview({
         </Stack>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
-          {audience === 'researcher' && proposal.status !== 'DRAFT' ? (
+          {showReviewProgress && audience === 'researcher' && proposal.status !== 'DRAFT' ? (
             <Paper sx={cardSx}>
               <CardTitle icon={<EthicsIcon />} title="Review progress" />
               {tracking ? <ProposalReviewStatus tracking={tracking} /> : <Typography variant="body2" color="text.secondary">No review pipeline assigned yet.</Typography>}
