@@ -16,6 +16,7 @@ import StatusPill, { humanizeStatus } from '@/components/common/StatusPill';
 import ProposalOverview, { ProposalHeaderMeta } from '@/components/Proposals/ProposalOverview';
 import { PROPOSAL_STATUS_TONE } from '@/components/Proposals/ProposalStatusCell';
 import { ProposalVersionsCard, useProposalVersions } from '@/components/Proposals/ProposalVersions';
+import { proposalNextStep, summarizeReview } from '@/lib/proposal-next-step';
 import {
   CardHead,
   LatestDecision,
@@ -31,14 +32,6 @@ const isProposalEditable = (status) => status === 'DRAFT' || status === 'REVISIO
 const whiteBtn = { bgcolor: 'white', color: PURPLE, textTransform: 'none', fontWeight: 700, '&:hover': { bgcolor: '#f5f5f5' } };
 const ghostBtn = { color: 'white', borderColor: 'rgba(255,255,255,0.6)', textTransform: 'none', fontWeight: 700, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' }, '&.Mui-disabled': { borderColor: 'rgba(255,255,255,0.35)', color: 'rgba(255,255,255,0.55)' } };
 
-const NEXT_STEP = {
-  DRAFT: 'Draft. Submit it when it is ready for review.',
-  SUBMITTED: 'Submitted. The research office will review it.',
-  UNDER_REVIEW: 'With the research office for review.',
-  REVISION_REQUESTED: 'The research office asked for changes. Edit the proposal, respond to each point and resubmit.',
-  APPROVED: 'Approved.',
-  REJECTED: 'Not approved.',
-};
 
 /**
  * A researcher's proposal / project. Same layout as the research office's review page:
@@ -107,7 +100,9 @@ export default function ProposalViewPage() {
   const editHref = proposal?.submissionRoute === 'UPLOAD' ? `/researcher/projects/proposals/upload?id=${params.id}` : `/researcher/projects/proposals/create?id=${params.id}`;
   const sorted = [...reviews].sort((a, b) => new Date(b.reviewDate || 0) - new Date(a.reviewDate || 0));
   const latest = sorted[0] || null;
-  const nextStep = NEXT_STEP[proposal.status] || humanizeStatus(proposal.status);
+  // What's next (#231): the same line as on the proposal list.
+  const latestVersion = [...versions].sort((a, b) => b.versionNumber - a.versionNumber)[0] || null;
+  const nextStep = proposalNextStep(proposal, { review: summarizeReview(tracking), latestVersion, audience: 'researcher' }).text || humanizeStatus(proposal.status);
   const revising = proposal.status === 'REVISION_REQUESTED';
   const decided = proposal.status === 'APPROVED' || proposal.status === 'REJECTED';
 

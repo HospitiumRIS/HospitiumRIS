@@ -7,6 +7,7 @@ import { userInstitutionId } from '../../../lib/proposals/scope.js';
 import { saveProposalDocument } from '../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields } from '../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../lib/proposal-review-pipeline.js';
+import { summarizeReview } from '../../../lib/proposal-next-step.js';
 import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
 
 
@@ -60,12 +61,18 @@ export async function GET(request) {
                             overallStatus: true,
                             startedAt: true,
                             createdAt: true,
-                            pipeline: { select: { stages: { select: { id: true, name: true, order: true }, orderBy: { order: 'asc' } } } },
+                            pipeline: { select: { stages: { select: { id: true, name: true, order: true, daysToComplete: true }, orderBy: { order: 'asc' } } } },
                             stageProgress: {
                                 select: { stageId: true, status: true, startedAt: true, createdAt: true, assignedReviewers: true, completedReviewers: true }
                             }
                         }
-                    }
+                    },
+                    // What's next (#231): the latest version's decision.
+                    versions: {
+                        orderBy: { versionNumber: 'desc' },
+                        take: 1,
+                        select: { versionNumber: true, status: true, decision: true, decidedAt: true },
+                    },
                 }
             })
         });
@@ -84,7 +91,12 @@ export async function GET(request) {
             daysOverdue: proposal.endDate && new Date() > proposal.endDate ? 
                 Math.floor((new Date() - proposal.endDate) / (1000 * 60 * 60 * 24)) : 0,
             description: proposal.abstract || proposal.researchObjectives || 'No description available',
-            ...(includeReview && { reviewTracking: undefined, review: summarizeReview(proposal.reviewTracking) })
+            ...(includeReview && {
+                reviewTracking: undefined,
+                versions: undefined,
+                review: summarizeReview(proposal.reviewTracking),
+                latestVersion: proposal.versions?.[0] || null,
+            })
         }));
 
         return NextResponse.json({
@@ -338,27 +350,3 @@ export async function POST(request) {
     }
 }
 
-/**
- * Compact review summary for list views: current stage, reviewer counts and
- * how long the proposal has been waiting in that stage.
- */
-function summarizeReview(tracking) {
-    if (!tracking) return null;
-    const stages = tracking.pipeline?.stages || [];
-    const stage = stages.find((item) => item.id === tracking.currentStageId)
-        || stages.find((item) => item.order === tracking.currentStageOrder)
-        || null;
-    const progress = (tracking.stageProgress || []).find((item) => item.stageId === stage?.id) || null;
-    const assigned = progress?.assignedReviewers || [];
-    const completed = progress?.completedReviewers || [];
-    return {
-        overallStatus: tracking.overallStatus,
-        stageOrder: stage?.order || tracking.currentStageOrder || 1,
-        stageCount: stages.length,
-        stageName: stage?.name || null,
-        stageStatus: progress?.status || 'NOT_STARTED',
-        reviewersAssigned: assigned.length,
-        reviewersCompleted: completed.filter((reviewer) => assigned.includes(reviewer)).length || completed.length,
-        waitingSince: progress?.startedAt || progress?.createdAt || tracking.startedAt || tracking.createdAt,
-    };
-}
