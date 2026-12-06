@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireInstitutionPortalAccess } from '@/lib/institution-scope';
+import { normalizeEthicsGateMode } from '@/lib/ethics-gate';
 import { MAX_OPTIONS, MAX_QUESTIONS, QUESTION_TYPES, QUESTION_TYPE_LABELS, normalizeQuestions, normalizeRoutes, questionSetErrors } from '@/lib/proposal-questions';
 
 const meta = { types: QUESTION_TYPES, typeLabels: QUESTION_TYPE_LABELS, maxQuestions: MAX_QUESTIONS, maxOptions: MAX_OPTIONS };
@@ -16,6 +17,7 @@ export async function GET() {
       institution: { id: access.institution.id, name: access.institution.name || null },
       questions: normalizeQuestions(row?.questions),
       routes: normalizeRoutes(row?.routes),
+      ethicsGate: normalizeEthicsGateMode(row?.ethicsGate),
       updatedAt: row?.updatedAt || null,
       ...meta,
     });
@@ -46,12 +48,13 @@ export async function PUT(request) {
     }
     const existing = await prisma.proposalFormConfig.findUnique({ where: { institutionId: access.institution.id } });
     const routes = normalizeRoutes(body.routes || existing?.routes);
+    const ethicsGate = normalizeEthicsGateMode(body.ethicsGate ?? existing?.ethicsGate);
     const row = await prisma.proposalFormConfig.upsert({
       where: { institutionId: access.institution.id },
-      create: { institutionId: access.institution.id, questions, routes, updatedById: access.user.id },
-      update: { questions, routes, updatedById: access.user.id },
+      create: { institutionId: access.institution.id, questions, routes, ethicsGate, updatedById: access.user.id },
+      update: { questions, routes, ethicsGate, updatedById: access.user.id },
     });
-    return NextResponse.json({ success: true, questions, routes, updatedAt: row.updatedAt, message: 'Proposal questions saved.', ...meta });
+    return NextResponse.json({ success: true, questions, routes, ethicsGate, updatedAt: row.updatedAt, message: 'Proposal questions saved.', ...meta });
   } catch (error) {
     console.error('Error saving proposal questions:', error);
     return NextResponse.json({ success: false, error: 'Failed to save the proposal questions' }, { status: 500 });

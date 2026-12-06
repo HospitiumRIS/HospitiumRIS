@@ -100,7 +100,12 @@ export function normalizeRoutes(input) {
 
 /** An institution's proposal form settings, with defaults. */
 export function normalizeFormConfig(row = {}) {
-  return { questions: normalizeQuestions(row?.questions), routes: normalizeRoutes(row?.routes) };
+  return {
+    questions: normalizeQuestions(row?.questions),
+    routes: normalizeRoutes(row?.routes),
+    // Ethics gate (#232): WARN (default) or BLOCK approval.
+    ethicsGate: String(row?.ethicsGate || '').toUpperCase() === 'BLOCK' ? 'BLOCK' : 'WARN',
+  };
 }
 
 /* ------------------------------------------------------------------ answers */

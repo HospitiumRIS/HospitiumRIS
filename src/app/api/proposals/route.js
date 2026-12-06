@@ -8,6 +8,7 @@ import { saveProposalDocument } from '../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields } from '../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../lib/proposal-review-pipeline.js';
 import { summarizeReview } from '../../../lib/proposal-next-step.js';
+import { ETHICS_LINK_INCLUDE, ethicsSummary } from '../../../lib/ethics-gate.js';
 import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
 
 
@@ -67,6 +68,8 @@ export async function GET(request) {
                             }
                         }
                     },
+                    // Ethics gate (#232)
+                    ethicsLinks: ETHICS_LINK_INCLUDE,
                     // What's next (#231): the latest version's decision.
                     versions: {
                         orderBy: { versionNumber: 'desc' },
@@ -96,6 +99,8 @@ export async function GET(request) {
                 versions: undefined,
                 review: summarizeReview(proposal.reviewTracking),
                 latestVersion: proposal.versions?.[0] || null,
+                ethicsLinks: undefined,
+                ethics: ethicsSummary(proposal),
             })
         }));
 

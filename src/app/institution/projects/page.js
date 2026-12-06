@@ -45,6 +45,7 @@ import {
   zebraRowSx,
 } from '@/components/common/ListPage';
 import { milestoneProgress } from '@/lib/project-milestones';
+import EthicsFlag, { ETHICS_FILTERS, matchesEthicsFilter } from '@/components/Proposals/EthicsFlag';
 
 // Lifecycle from submission to completion
 const STAGES = [
@@ -155,6 +156,7 @@ const ProjectsTracking = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [ethicsFilter, setEthicsFilter] = useState('all');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [error, setError] = useState(null);
@@ -200,9 +202,10 @@ const ProjectsTracking = () => {
         matchesStatus = project.status === statusFilter;
       }
       const matchesDepartment = departmentFilter === 'all' || project.department === departmentFilter;
-      return matchesSearch && matchesStatus && matchesDepartment;
+      const matchesEthics = matchesEthicsFilter(project.ethics, ethicsFilter);
+      return matchesSearch && matchesStatus && matchesDepartment && matchesEthics;
     });
-  }, [projects, searchTerm, statusFilter, departmentFilter]);
+  }, [projects, searchTerm, statusFilter, departmentFilter, ethicsFilter]);
 
   const lastPage = Math.max(0, Math.ceil(filteredProjects.length / rowsPerPage) - 1);
   const currentPage = Math.min(page, lastPage);
@@ -273,7 +276,7 @@ const ProjectsTracking = () => {
               search={searchTerm}
               onSearchChange={(value) => { setSearchTerm(value); resetPage(); }}
               searchPlaceholder="Search projects by title, PI, or department..."
-              onClear={() => { setSearchTerm(''); setStatusFilter('all'); setDepartmentFilter('all'); resetPage(); }}
+              onClear={() => { setSearchTerm(''); setStatusFilter('all'); setDepartmentFilter('all'); setEthicsFilter('all'); resetPage(); }}
             >
               <TextField
                 select
@@ -303,6 +306,16 @@ const ProjectsTracking = () => {
                   <MenuItem key={dept} value={dept}>{dept}</MenuItem>
                 ))}
               </TextField>
+              <TextField
+                select
+                className="filter-control"
+                label="Ethics"
+                value={ethicsFilter}
+                onChange={(e) => { setEthicsFilter(e.target.value); resetPage(); }}
+                sx={filterFieldSx}
+              >
+                {ETHICS_FILTERS.map((f) => <MenuItem key={f.value} value={f.value}>{f.value === 'all' ? 'All ethics' : f.label}</MenuItem>)}
+              </TextField>
             </FilterBar>
 
             <TablePaper>
@@ -329,6 +342,7 @@ const ProjectsTracking = () => {
                       <PurpleTableHead columns={[
                         'Project',
                         'Lifecycle',
+                        'Ethics',
                         'Milestones',
                         'Timeline',
                         { label: 'Budget', align: 'right' },
@@ -366,6 +380,7 @@ const ProjectsTracking = () => {
                               </Box>
                             </TableCell>
                             <TableCell><LifecycleCell project={project} /></TableCell>
+                            <TableCell><EthicsFlag ethics={project.ethics} /></TableCell>
                             <TableCell><MilestonesCell project={project} /></TableCell>
                             <TableCell><TimelineCell project={project} /></TableCell>
                             <TableCell align="right">

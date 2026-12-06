@@ -42,6 +42,7 @@ import InlineDocumentPreview from '@/components/common/InlineDocumentPreview';
 import { PROPOSAL_STATUS_TONE } from './ProposalStatusCell';
 import { deliverableFlow, durationMonths, flowSummary, lifecycle, milestoneFlow, timeElapsed } from '@/lib/proposal-progress';
 import { isEmptyHtml } from '@/lib/safe-html';
+import { ethicsGate } from '../../lib/ethics-gate';
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -141,20 +142,9 @@ const ETHICS_LOOK = {
   none: { color: '#475569', bg: '#f8fafc', border: '#cbd5e1', icon: <EthicsIcon /> },
 };
 
+// Ethics gate (#232): one set of rules for pages and lists.
 function ethicsState(app, proposal, now = new Date()) {
-  const raw = app?.status || proposal.ethicsApprovalStatus || '';
-  const s = String(raw).toUpperCase();
-  const expiry = app?.expiryDate ? new Date(app.expiryDate) : null;
-  const daysLeft = expiry ? Math.ceil((expiry - now) / 86400000) : null;
-  if (!raw) return { look: 'none', label: 'No ethics clearance linked', message: 'Link an ethics approval before the project starts work with participants or their data.' };
-  if (s.includes('NOT_REQUIRED') || s.includes('NOT REQUIRED') || s.includes('EXEMPT')) return { look: 'ok', label: 'Ethics review not required', message: 'The study was declared exempt from ethics review.' };
-  if (s.includes('REJECT')) return { look: 'bad', label: 'Ethics not approved', message: 'The ethics committee did not approve this study.' };
-  if (s === 'EXPIRED' || (daysLeft !== null && daysLeft < 0)) return { look: 'bad', label: 'Ethics approval expired', message: `Expired on ${fmt(expiry)}. Work with participants must pause until it is renewed.` };
-  if (s.includes('APPROV')) {
-    if (daysLeft !== null && daysLeft <= 60) return { look: 'warn', label: s.includes('CONDITION') ? 'Conditionally approved' : 'Approved', message: `Expires in ${daysLeft} days (${fmt(expiry)}). Plan the renewal now.` };
-    return { look: 'ok', label: s.includes('CONDITION') ? 'Conditionally approved' : 'Approved', message: expiry ? `Valid until ${fmt(expiry)}.` : 'Ethics clearance is in place for this study.' };
-  }
-  return { look: 'warn', label: `Ethics ${humanizeStatus(raw).toLowerCase()}`, message: 'Ethics approval is not in place yet.' };
+  return ethicsGate(app, proposal, now);
 }
 
 function EthicsClearance({ proposal, ethicsHref, onPreview }) {

@@ -33,6 +33,7 @@ import { InviteReviewersPanel, RecordDecisionPanel } from '@/components/Proposal
 import { useAuth } from '@/components/AuthProvider';
 import { ProposalVersionsCard, useProposalVersions } from '@/components/Proposals/ProposalVersions';
 import { proposalNextStep, summarizeReview } from '@/lib/proposal-next-step';
+import { proposalEthicsGate } from '@/lib/ethics-gate';
 import {
   CardHead,
   LatestDecision,
@@ -247,6 +248,8 @@ export default function InstitutionProposalReviewDetailPage() {
         proposalId={params.id}
         proposalTitle={proposal.title}
         reviewerName={reviewerName}
+        ethicsGate={proposalEthicsGate(proposal)}
+        ethicsGateMode={proposal.ethicsGateMode}
         onSaved={async (decision) => {
           setNotice(`Decision saved (${decisionLabel(decision)}). The researcher has been notified by email and in-app notification.`);
           await Promise.all([load(), reloadVersions()]);

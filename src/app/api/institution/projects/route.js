@@ -6,6 +6,7 @@ import {
   withDateFilter,
 } from '@/lib/institution-scope';
 import { isMilestoneDone } from '@/lib/project-milestones';
+import { ETHICS_LINK_INCLUDE, ethicsSummary } from '@/lib/ethics-gate';
 
 export async function GET() {
   try {
@@ -28,6 +29,7 @@ export async function GET() {
       orderBy: {
         createdAt: 'desc',
       },
+      include: { ethicsLinks: ETHICS_LINK_INCLUDE },
     });
 
     const projects = proposals.map((proposal) => {
@@ -82,6 +84,8 @@ export async function GET() {
         grantNumber: proposal.grantNumber,
         createdAt: proposal.createdAt,
         updatedAt: proposal.updatedAt,
+        // Ethics gate (#232)
+        ethics: ethicsSummary(proposal),
       };
     });
 
