@@ -91,6 +91,8 @@ import { useTranslation } from 'react-i18next';
 import { ProposalQuestionFields } from '../../../../../components/Proposals/ProposalQuestions';
 import { validateAnswers } from '../../../../../lib/proposal-questions';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
+import { RevisionResponsePanel, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
+import { missingResponses } from '../../../../../lib/proposal-versions';
 
 const RESEARCH_FIELDS = [
   'Cardiology',
@@ -286,6 +288,8 @@ const buildProposalSubmitData = (formData, user, status) => {
     // Institution questions (#228): a file chosen in the browser is sent as customFile_<id>.
     customAnswers: Object.fromEntries(Object.entries(formData.customAnswers || {})
       .filter(([, v]) => !(v instanceof File))),
+    // Revision versions (#239): answers to the research office's requested changes.
+    revisionResponses: formData.revisionResponses && typeof formData.revisionResponses === 'object' ? formData.revisionResponses : undefined,
     status,
   }));
   Object.entries(formData.customAnswers || {}).forEach(([qid, v]) => {
@@ -403,6 +407,14 @@ const CreateProposalPage = () => {
   const skipLeaveSaveRef = useRef(false);
   const persistInFlightRef = useRef(null);
   const flushDraftSaveRef = useRef(async () => null);
+
+  // Revision versions (#239): what the office asked for, and the researcher's answers.
+  const revision = useProposalVersions(proposalId);
+  const [missingRevision, setMissingRevision] = useState([]);
+  useEffect(() => {
+    if (!revision.pendingRevision) return;
+    setFormData((prev) => (prev.revisionResponses ? prev : { ...prev, revisionResponses: revision.draftResponses || {} }));
+  }, [revision.pendingRevision]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Prevent hydration mismatch
   useEffect(() => {
@@ -1133,6 +1145,15 @@ const CreateProposalPage = () => {
       return;
     }
     setQuestionErrors({});
+    if (revision.pendingRevision) {
+      const missing = missingResponses(revision.pendingRevision.requirements, formData.revisionResponses || {});
+      setMissingRevision(missing);
+      if (missing.length) {
+        document.getElementById('revision-responses')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setSnackbar({ open: true, message: `Respond to each requested change before resubmitting (${missing.length} missing).`, severity: 'warning' });
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
 
@@ -3226,6 +3247,17 @@ const CreateProposalPage = () => {
             {error}
           </Alert>
         ) : null}
+
+        <RevisionResponsePanel
+          pending={revision.pendingRevision}
+          value={formData.revisionResponses || {}}
+          missing={missingRevision}
+          onChange={(next) => {
+            setFormData((prev) => ({ ...prev, revisionResponses: next }));
+            setMissingRevision((m) => m.filter((i) => !String(next[i] || '').trim()));
+          }}
+          sx={{ mb: 2.5 }}
+        />
 
         <Paper
           elevation={0}

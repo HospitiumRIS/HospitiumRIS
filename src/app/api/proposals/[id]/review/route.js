@@ -5,6 +5,7 @@ import { reviewerIdentity } from '@/lib/review-access';
 import { logApiActivity, getRequestMetadata } from '../../../../../utils/activityLogger.js';
 import { notifyProposalOwner } from '../../../../../lib/proposal-review-comms.js';
 import { syncReviewPipelineWithDecision } from '../../../../../lib/proposal-review-pipeline.js';
+import { closeVersionWithDecision } from '../../../../../lib/proposal-versions-server.js';
 
 /**
  * POST /api/proposals/[id]/review: the institution's decision (approve, reject, ask for
@@ -87,10 +88,26 @@ export async function POST(request, { params }) {
         const newStatus = statusMap[decision];
         const identity = reviewerIdentity(ctx.user);
 
+        // Revision versions (#239): the decision closes the version it was made on.
+        let proposalVersion = null;
+        try {
+            proposalVersion = await closeVersionWithDecision(prisma, id, {
+                decision,
+                requirements: decision === 'requires_revision' ? revisionRequirements : '',
+                comments: overallComments,
+                reason: decision === 'rejected' ? rejectionReason : '',
+                byId: ctx.user?.id || null,
+                byName: identity.reviewerName,
+            });
+        } catch (versionError) {
+            console.error('Failed to record the decision on the proposal version:', versionError);
+        }
+
         // Create the review record
         const review = await prisma.proposalReview.create({
             data: {
                 proposalId: id,
+                proposalVersion,
                 reviewerId: identity.reviewerId,
                 reviewerName: identity.reviewerName,
                 decision: decision.toUpperCase(),

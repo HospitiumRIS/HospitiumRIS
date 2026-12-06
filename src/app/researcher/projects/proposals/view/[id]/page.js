@@ -11,6 +11,7 @@ import {
 } from '@mui/icons-material';
 import PageHeader from '@/components/common/PageHeader';
 import ProposalOverview, { ProposalHeaderMeta } from '@/components/Proposals/ProposalOverview';
+import { ProposalVersionsCard, useProposalVersions } from '@/components/Proposals/ProposalVersions';
 
 const PURPLE = '#8b6cbc';
 const isProposalEditable = (status) => status === 'DRAFT' || status === 'REVISION_REQUESTED';
@@ -23,6 +24,7 @@ export default function ProposalViewPage() {
   const [proposal, setProposal] = useState(null);
   const [tracking, setTracking] = useState(null);
   const [error, setError] = useState('');
+  const { versions } = useProposalVersions(params.id);
 
   useEffect(() => {
     if (!params.id) return undefined;
@@ -109,6 +111,7 @@ export default function ProposalViewPage() {
           canMarkDeliverables
           onDeliverablesChange={(deliverables) => setProposal((p) => ({ ...p, deliverables }))}
         />
+        <ProposalVersionsCard versions={versions} title="Version history" sx={{ mt: 2.5 }} />
       </Container>
     </Box>
   );

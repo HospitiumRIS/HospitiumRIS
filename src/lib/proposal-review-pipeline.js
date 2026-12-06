@@ -1,3 +1,5 @@
+import { recordSubmittedVersion } from './proposal-versions-server.js';
+
 const IN_REVIEW_STATUSES = ['SUBMITTED', 'UNDER_REVIEW'];
 
 /** Pipeline owner for proposals that have no institution. */
@@ -94,7 +96,17 @@ export async function proposalInstitutionId(client, proposal) {
   return pi?.secondaryInstitutionId || pi?.institution?.id || null;
 }
 
-export async function ensureProposalInReviewPipeline(client, proposalId, { status = 'UNDER_REVIEW' } = {}) {
+/**
+ * Put a proposal into its review pipeline, or move it along when it is (re)submitted.
+ *
+ * status: the status asked for. SUBMITTED / UNDER_REVIEW mean "this is a submission";
+ *   readers pass the proposal's own status and nothing changes.
+ * previousStatus: the status before the caller saved it. Callers that have already
+ *   written the new status (the PUT route) pass it, so a resubmission after a revision
+ *   request still reopens the deferred stage and becomes a new version.
+ * userId: who submitted, recorded on the version (#239).
+ */
+export async function ensureProposalInReviewPipeline(client, proposalId, { status = 'UNDER_REVIEW', previousStatus = null, userId = null } = {}) {
   const existing = await client.proposalReviewTracking.findUnique({
     where: { proposalId },
   });
@@ -112,13 +124,19 @@ export async function ensureProposalInReviewPipeline(client, proposalId, { statu
   // review. Callers that only read the pipeline pass the proposal's own status; a
   // proposal waiting on revisions must stay there until the researcher resubmits.
   const submitting = IN_REVIEW_STATUSES.includes(status);
-  const canPromote = submitting && ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED'].includes(proposal?.status);
+  const fromStatus = previousStatus || proposal?.status;
+  const canPromote = submitting && ['DRAFT', 'SUBMITTED', 'REVISION_REQUESTED'].includes(fromStatus);
   const nextStatus = submitting ? status : 'UNDER_REVIEW';
 
+  // Each submission is frozen as a version (no-op while the latest is still in review).
+  if (submitting && proposal && !['APPROVED', 'REJECTED'].includes(proposal.status) && client.proposalVersion) {
+    await recordSubmittedVersion(client, proposalId, { userId });
+  }
+
   if (existing) {
-    if (canPromote && proposal.status !== nextStatus) {
+    if (canPromote && (proposal.status !== nextStatus || fromStatus !== proposal.status)) {
       // Resubmission after a revision request: reopen the stage that was deferred.
-      if (proposal.status === 'REVISION_REQUESTED' && IN_REVIEW_STATUSES.includes(nextStatus)) {
+      if (fromStatus === 'REVISION_REQUESTED' && IN_REVIEW_STATUSES.includes(nextStatus)) {
         await client.proposalStageProgress.updateMany({
           where: { trackingId: existing.id, status: 'DEFERRED' },
           data: { status: 'IN_PROGRESS', startedAt: new Date(), completedAt: null },
@@ -128,10 +146,12 @@ export async function ensureProposalInReviewPipeline(client, proposalId, { statu
           data: { overallStatus: 'IN_PROGRESS', completedAt: null },
         });
       }
-      await client.proposal.update({
-        where: { id: proposalId },
-        data: { status: nextStatus },
-      });
+      if (proposal.status !== nextStatus) {
+        await client.proposal.update({
+          where: { id: proposalId },
+          data: { status: nextStatus },
+        });
+      }
     }
     return existing;
   }

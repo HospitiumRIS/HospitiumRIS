@@ -6,6 +6,7 @@ import { loadProposalFormConfig } from '../../../../../lib/proposal-questions-se
 import { questionsForProposal, validateAnswers } from '../../../../../lib/proposal-questions.js';
 import { userInstitutionId } from '../../../../../lib/proposals/scope.js';
 import { isUploadProposal, validateUploadSubmission } from '../../../../../lib/proposal-upload.js';
+import { checkResubmission } from '../../../../../lib/proposal-versions-server.js';
 
 /** POST: submit a proposal for review. Only the people on the proposal (#6). */
 export async function POST(request, { params }) {
@@ -43,6 +44,12 @@ export async function POST(request, { params }) {
       if (!v.ok) return NextResponse.json({ error: v.errors.map((e) => e.message).join(' ') }, { status: 400 });
     }
 
+    // Revision versions (#239): a resubmission answers each change the office asked for.
+    if (proposal.status === 'REVISION_REQUESTED') {
+      const pending = await checkResubmission(prisma, id, proposal.revisionResponses);
+      if (pending) return NextResponse.json({ error: pending.error, missingResponses: pending.missing }, { status: 400 });
+    }
+
     // Institution questions (#228): required answers must be in before review starts.
     const config = await loadProposalFormConfig(prisma, proposal.institutionId || userInstitutionId(ctx.user));
     const questions = questionsForProposal(proposal, config.questions);
@@ -59,7 +66,7 @@ export async function POST(request, { params }) {
       }
     }
 
-    await ensureProposalInReviewPipeline(prisma, id, { status: 'UNDER_REVIEW' });
+    await ensureProposalInReviewPipeline(prisma, id, { status: 'UNDER_REVIEW', userId: ctx.user?.id || null });
 
     const updatedProposal = await prisma.proposal.findUnique({
       where: { id },

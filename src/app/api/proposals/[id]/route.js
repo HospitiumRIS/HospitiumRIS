@@ -13,6 +13,7 @@ import { collectBudgetDocuments, persistProposalBudgetFields, readProposalBudget
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../lib/proposal-review-pipeline.js';
 import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
+import { checkResubmission } from '../../../../lib/proposal-versions-server.js';
 
 const prisma = new PrismaClient();
 
@@ -359,6 +360,17 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ success: false, error: upload.error }, { status: 400 });
         }
 
+        // Revision versions (#239): a resubmission answers each change the office asked for.
+        const revisionResponses = proposalData.revisionResponses && typeof proposalData.revisionResponses === 'object'
+            ? proposalData.revisionResponses
+            : undefined;
+        if (existingProposal.status === 'REVISION_REQUESTED' && SUBMIT_TO.includes(nextStatus)) {
+            const pending = await checkResubmission(prisma, id, revisionResponses ?? existingProposal.revisionResponses);
+            if (pending) {
+                return NextResponse.json({ success: false, error: pending.error, missingResponses: pending.missing }, { status: 400 });
+            }
+        }
+
         for (const { key, formField, prefix } of fileGroups) {
             for (const file of formData.getAll(formField)) {
                 if (!file || !file.size) continue;
@@ -428,6 +440,8 @@ export async function PUT(request, { params }) {
             updateData.otherRelatedFiles = uploadedFiles.otherRelatedFiles;
         }
 
+        if (revisionResponses !== undefined) updateData.revisionResponses = revisionResponses;
+
         // Add summary fields
         updateData.impactStatement = proposalData.impactStatement;
         updateData.disseminationPlan = proposalData.disseminationPlan;
@@ -453,7 +467,11 @@ export async function PUT(request, { params }) {
 
         if (isProposalInReview(updateData.status)) {
             try {
-                await ensureProposalInReviewPipeline(prisma, id, { status: updateData.status });
+                await ensureProposalInReviewPipeline(prisma, id, {
+                    status: updateData.status,
+                    previousStatus: existingProposal.status,
+                    userId: auth.user.id,
+                });
             } catch (err) {
                 console.error('Failed to assign review pipeline:', err);
             }

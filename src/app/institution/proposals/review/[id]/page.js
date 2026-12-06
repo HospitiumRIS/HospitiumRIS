@@ -37,6 +37,7 @@ import ProposalOverview, { ProposalHeaderMeta } from '@/components/Proposals/Pro
 import { PROPOSAL_STATUS_TONE } from '@/components/Proposals/ProposalStatusCell';
 import { DECISIONS, InviteReviewersPanel, RecordDecisionPanel } from '@/components/Proposals/ProposalReviewPanels';
 import { useAuth } from '@/components/AuthProvider';
+import { ProposalVersionsCard, VersionChip, useProposalVersions } from '@/components/Proposals/ProposalVersions';
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -116,6 +117,7 @@ export default function InstitutionProposalReviewDetailPage() {
   const [panelChoice, setPanelChoice] = useState(null);
   const panelOpen = panelChoice ?? wide;
   const setPanelOpen = (next) => setPanelChoice((prev) => (typeof next === 'function' ? next(prev ?? wide) : next));
+  const { versions, reload: reloadVersions } = useProposalVersions(params.id);
 
   const load = useCallback(async () => {
     try {
@@ -183,7 +185,10 @@ export default function InstitutionProposalReviewDetailPage() {
           </Stack>
           {latest ? (
             <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: meta(latest.decision)?.bg || '#f8fafc', border: '1px solid', borderColor: 'divider', mb: 1.5 }}>
-              <Typography variant="body2" sx={{ fontWeight: 800, color: meta(latest.decision)?.color || INK }}>{decisionLabel(latest.decision)}</Typography>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Typography variant="body2" sx={{ fontWeight: 800, color: meta(latest.decision)?.color || INK }}>{decisionLabel(latest.decision)}</Typography>
+                <VersionChip version={latest.proposalVersion} />
+              </Stack>
               <Typography variant="caption" color="text.secondary">{latest.reviewerName || 'Research administrator'} · {fmt(latest.reviewDate)}</Typography>
               {latest.overallComments ? <Typography variant="body2" sx={{ mt: 0.75, color: '#334155', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, overflow: 'hidden' }}>{latest.overallComments}</Typography> : null}
             </Box>
@@ -230,6 +235,8 @@ export default function InstitutionProposalReviewDetailPage() {
             </Typography>
           )}
         </Paper>
+
+        <ProposalVersionsCard versions={versions} compact />
       </Stack>
 
       {sorted.length ? (
@@ -244,6 +251,7 @@ export default function InstitutionProposalReviewDetailPage() {
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Chip size="small" label={decisionLabel(r.decision)} sx={{ fontWeight: 700, bgcolor: m?.bg || alpha(PURPLE, 0.1), color: m?.color || PURPLE }} />
                       <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{r.reviewerName || 'Reviewer'}</Typography>
+                      <VersionChip version={r.proposalVersion} />
                     </Stack>
                     <Typography variant="caption" color="text.secondary">{fmt(r.reviewDate)}</Typography>
                   </Stack>
@@ -355,7 +363,7 @@ export default function InstitutionProposalReviewDetailPage() {
         reviewerName={reviewerName}
         onSaved={async (decision) => {
           setNotice(`Decision saved (${decisionLabel(decision)}). The researcher has been notified by email and in-app notification.`);
-          await load();
+          await Promise.all([load(), reloadVersions()]);
         }}
       />
     </Box>

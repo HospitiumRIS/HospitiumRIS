@@ -1237,11 +1237,16 @@ model Proposal {
   // award (or at the first change, for projects without an external grant).
   projectBaseline Json?
 
+  // Revision versions (#239): the researcher's draft answers to the latest revision
+  // request ({ "0": "...", ... } by requirement), moved onto the version at resubmission.
+  revisionResponses Json?
+
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
+  versions          ProposalVersion[]
   publications      ProposalPublication[]
   manuscripts       ProposalManuscript[]
   reviews           ProposalReview[]
@@ -1273,6 +1278,32 @@ model Proposal {
   @@map("proposals")
 }
 
+// A frozen submission of a proposal (#239): v1 at the first submission, v2 at the first
+// resubmission after a revision request, and so on.
+model ProposalVersion {
+  id            String @id @default(cuid())
+  proposalId    String
+  versionNumber Int
+  status        String @default("IN_REVIEW") // IN_REVIEW, REVISION_REQUESTED, APPROVED, REJECTED
+
+  snapshot  Json // Proposal content at submission
+  changes   Json? // [{ field, label, from, to }] against the version before
+  responses Json? // [{ requirement, response }] to the previous version's revision request
+  decision  Json? // { decision, requirements, comments, reason, byId, byName, at }
+
+  submittedById String?
+  submittedAt   DateTime?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, versionNumber])
+  @@index([proposalId])
+  @@map("proposal_versions")
+}
+
 // Proposal Review Model for comprehensive reviews
 model ProposalReview {
   id         String @id @default(cuid())
@@ -1298,6 +1329,9 @@ model ProposalReview {
   // Review Metadata
   reviewDate DateTime
   status     String   @default("COMPLETED") // COMPLETED, DRAFT
+
+  // Version of the proposal this decision was made on (#239)
+  proposalVersion Int?
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -2697,6 +2731,9 @@ model ProposalStageReview {
   decision   ReviewStageStatus
   comments   String?           @db.Text
   conditions String?           @db.Text // If approved with contingencies
+
+  // Version of the proposal this review was made on (#239)
+  proposalVersion Int?
 
   // Review Metadata
   reviewDate DateTime @default(now())
