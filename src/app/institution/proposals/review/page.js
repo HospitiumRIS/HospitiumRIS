@@ -390,7 +390,7 @@ export default function InstitutionProposalReviewPage() {
                               </Typography>
                             </Box>
                           </TableCell>
-                          <TableCell><ProposalStatusCell status={proposal.status} review={proposal.review} /></TableCell>
+                          <TableCell><ProposalStatusCell status={proposal.status} review={proposal.review} proposal={proposal} audience="institution" commentsHref={`/institution/proposals/review/${proposal.id}`} /></TableCell>
                           <TableCell><ReviewersCell proposal={proposal} /></TableCell>
                           <TableCell>
                             {days === null ? (

@@ -32,6 +32,7 @@ import { PROPOSAL_STATUS_TONE } from '@/components/Proposals/ProposalStatusCell'
 import { InviteReviewersPanel, RecordDecisionPanel } from '@/components/Proposals/ProposalReviewPanels';
 import { useAuth } from '@/components/AuthProvider';
 import { ProposalVersionsCard, useProposalVersions } from '@/components/Proposals/ProposalVersions';
+import { proposalNextStep, summarizeReview } from '@/lib/proposal-next-step';
 import {
   CardHead,
   LatestDecision,
@@ -115,13 +116,14 @@ export default function InstitutionProposalReviewDetailPage() {
   const sorted = [...reviews].sort((a, b) => new Date(b.reviewDate || 0) - new Date(a.reviewDate || 0));
   const latest = sorted[0] || null;
   const reviewerName = `${user?.givenName || ''} ${user?.familyName || ''}`.trim() || user?.email || 'Research administrator';
-  const nextStep = decided
-    ? 'Decision recorded. The researcher has been notified.'
-    : proposal.status === 'REVISION_REQUESTED'
-      ? 'Waiting for the researcher to revise and resubmit.'
-      : !reviewers.length
-        ? 'Next: invite reviewers, or record a decision directly.'
-        : 'Next: wait for reviewers, then record a decision.';
+  // What's next (#231): the same line as on the proposal list.
+  const latestVersion = [...versions].sort((a, b) => b.versionNumber - a.versionNumber)[0] || null;
+  const summary = summarizeReview(tracking);
+  const nextLine = proposalNextStep(proposal, { review: summary, latestVersion, audience: 'institution' }).text;
+  const hint = decided || proposal.status === 'REVISION_REQUESTED'
+    ? ''
+    : !reviewers.length ? ' Invite reviewers, or record a decision directly.' : '';
+  const nextStep = `${nextLine}.${hint}`;
 
   // Decision, pipeline, reviewers and history live in a side panel so the proposal
   // stays in view however long the review gets.

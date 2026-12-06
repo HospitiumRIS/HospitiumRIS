@@ -843,7 +843,7 @@ const ProposalsListPage = () => {
                           </Box>
                         </TableCell>
                         <TableCell>
-                          <ProposalStatusCell status={proposal.status} review={proposal.review} />
+                          <ProposalStatusCell status={proposal.status} review={proposal.review} proposal={proposal} commentsHref={`/researcher/projects/proposals/view/${proposal.id}`} />
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
