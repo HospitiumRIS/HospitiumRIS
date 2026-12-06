@@ -6,6 +6,8 @@ import { logApiActivity, getRequestMetadata } from '../../../../../utils/activit
 import { notifyProposalOwner } from '../../../../../lib/proposal-review-comms.js';
 import { syncReviewPipelineWithDecision } from '../../../../../lib/proposal-review-pipeline.js';
 import { closeVersionWithDecision } from '../../../../../lib/proposal-versions-server.js';
+import { ETHICS_LINK_INCLUDE, approvalBlockedByEthics, proposalEthicsGate } from '../../../../../lib/ethics-gate.js';
+import { loadProposalFormConfig } from '../../../../../lib/proposal-questions-server.js';
 
 /**
  * POST /api/proposals/[id]/review: the institution's decision (approve, reject, ask for
@@ -65,7 +67,8 @@ export async function POST(request, { params }) {
 
         // Check if proposal exists
         const proposal = await prisma.proposal.findUnique({
-            where: { id }
+            where: { id },
+            include: { ethicsLinks: ETHICS_LINK_INCLUDE },
         });
 
         if (!proposal) {
@@ -77,6 +80,13 @@ export async function POST(request, { params }) {
 
         if (!['approved', 'rejected', 'requires_revision'].includes(decision)) {
             return NextResponse.json({ error: 'Decision must be approved, rejected or requires_revision' }, { status: 400 });
+        }
+
+        // Ethics gate (#232): institutions set to BLOCK need ethics in place before approval.
+        if (decision === 'approved') {
+            const config = await loadProposalFormConfig(prisma, proposal.institutionId);
+            const blocked = approvalBlockedByEthics(proposalEthicsGate(proposal), config.ethicsGate);
+            if (blocked) return NextResponse.json({ error: blocked, code: 'ETHICS_GATE' }, { status: 409 });
         }
 
         // Determine new status based on decision

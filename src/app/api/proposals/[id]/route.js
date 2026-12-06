@@ -11,7 +11,7 @@ import {
 } from '../../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields, readProposalBudgetFields } from '../../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../lib/proposal-review-pipeline.js';
-import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
+import { answersErrorBody, checkUploadRoute, loadProposalFormConfig, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
 import { checkResubmission } from '../../../../lib/proposal-versions-server.js';
 
@@ -92,6 +92,8 @@ export async function GET(request, { params }) {
                                 committeeName: true,
                                 approvalDate: true,
                                 expiryDate: true,
+                                approvalConditions: true,
+                                conditionsMet: true,
                                 submittedDate: true,
                                 source: true,
                                 approvalConditions: true,
@@ -259,6 +261,8 @@ export async function GET(request, { params }) {
             documents: allDocuments,
             linkedEthicsApplicationId: linkedEthics?.id || proposal.ethicsLinks?.[0]?.ethicsApplicationId || null,
             linkedEthicsDocuments: linkedEthics?.documents || [],
+            // Ethics gate (#232): does this institution block approval without ethics?
+            ethicsGateMode: (await loadProposalFormConfig(prisma, proposal.institutionId).catch(() => null))?.ethicsGate || 'WARN',
         };
 
         return NextResponse.json({

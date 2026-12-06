@@ -303,7 +303,7 @@ export const DECISIONS = [
   },
 ];
 
-export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, reviewerName, onSaved }) {
+export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, reviewerName, onSaved, ethicsGate = null, ethicsGateMode = 'WARN' }) {
   const [decision, setDecision] = useState('');
   const [comments, setComments] = useState('');
   const [extra, setExtra] = useState('');
@@ -324,7 +324,10 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
   const selected = DECISIONS.find((item) => item.value === decision) || null;
   const commentsOk = comments.trim().length >= MIN_COMMENT_LENGTH;
   const extraOk = !selected?.extraLabel || extra.trim().length > 0;
-  const valid = Boolean(selected) && commentsOk && extraOk;
+  // Ethics gate (#232): warn on approval; in BLOCK mode a blocking gap stops it.
+  const ethicsGap = decision === 'approved' && ethicsGate && ethicsGate.code !== 'OK' && ethicsGate.code !== 'NOT_REQUIRED';
+  const ethicsBlocks = ethicsGap && ethicsGateMode === 'BLOCK' && ethicsGate.blocking;
+  const valid = Boolean(selected) && commentsOk && extraOk && !ethicsBlocks;
 
   const save = async () => {
     setTouched(true);
@@ -371,7 +374,7 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
           <Button onClick={onClose} disabled={submitting} sx={{ textTransform: 'none', fontWeight: 700, color: '#475569' }}>Cancel</Button>
           <Button
             variant="contained"
-            disabled={submitting || (touched && !valid)}
+            disabled={submitting || ethicsBlocks || (touched && !valid)}
             onClick={save}
             startIcon={submitting ? <CircularProgress size={16} sx={{ color: 'white' }} /> : selected?.icon || <DecisionIcon />}
             sx={{
@@ -389,6 +392,14 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
     >
       <Stack spacing={2.5}>
         {error ? <Alert severity="error" sx={{ borderRadius: 1.5 }} onClose={() => setError('')}>{error}</Alert> : null}
+        {ethicsGap ? (
+          <Alert severity={ethicsBlocks ? 'error' : 'warning'} sx={{ borderRadius: 1.5 }}>
+            <strong>{ethicsGate.label}.</strong> {ethicsGate.message}
+            {ethicsBlocks
+              ? ' Your institution requires ethics clearance before a proposal is approved.'
+              : ethicsGate.blocking ? ' You can still approve; the project page will keep showing this warning.' : ''}
+          </Alert>
+        ) : null}
 
         {proposalTitle ? (
           <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: 'white', border: '1px solid', borderColor: 'divider' }}>

@@ -49,6 +49,7 @@ import {
   paginationSx,
   zebraRowSx,
 } from '../../../../components/common/ListPage';
+import EthicsFlag, { ETHICS_FILTERS, matchesEthicsFilter } from '../../../../components/Proposals/EthicsFlag';
 
 const ACTIVE = ['SUBMITTED', 'UNDER_REVIEW'];
 
@@ -126,6 +127,7 @@ export default function InstitutionProposalReviewPage() {
   const [queue, setQueue] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [ethicsFilter, setEthicsFilter] = useState('all');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -178,9 +180,10 @@ export default function InstitutionProposalReviewPage() {
       const matchesStatus = statusFilter === 'all' || proposal.status === statusFilter;
       const matchesDepartment = departmentFilter === 'all'
         || (proposal.departments || []).includes(departmentFilter);
-      return matchesSearch && matchesQueue && matchesStatus && matchesDepartment;
+      const matchesEthics = matchesEthicsFilter(proposal.ethics, ethicsFilter);
+      return matchesSearch && matchesQueue && matchesStatus && matchesDepartment && matchesEthics;
     });
-  }, [proposals, search, queue, statusFilter, departmentFilter]);
+  }, [proposals, search, queue, statusFilter, departmentFilter, ethicsFilter]);
 
   const lastPage = Math.max(0, Math.ceil(filtered.length / rowsPerPage) - 1);
   const currentPage = Math.min(page, lastPage);
@@ -276,7 +279,7 @@ export default function InstitutionProposalReviewPage() {
           search={search}
           onSearchChange={(value) => { setSearch(value); resetPage(); }}
           searchPlaceholder="Search by title, PI, or department"
-          onClear={() => { setSearch(''); setQueue('all'); setStatusFilter('all'); setDepartmentFilter('all'); resetPage(); }}
+          onClear={() => { setSearch(''); setQueue('all'); setStatusFilter('all'); setDepartmentFilter('all'); setEthicsFilter('all'); resetPage(); }}
         >
           <TextField
             select
@@ -303,6 +306,16 @@ export default function InstitutionProposalReviewPage() {
             {departments.map((department) => (
               <MenuItem key={department} value={department}>{department}</MenuItem>
             ))}
+          </TextField>
+          <TextField
+            select
+            className="filter-control"
+            label="Ethics"
+            value={ethicsFilter}
+            onChange={(event) => { setEthicsFilter(event.target.value); resetPage(); }}
+            sx={filterFieldSx}
+          >
+            {ETHICS_FILTERS.map((f) => <MenuItem key={f.value} value={f.value}>{f.value === 'all' ? 'All ethics' : f.label}</MenuItem>)}
           </TextField>
         </FilterBar>
 
@@ -348,7 +361,7 @@ export default function InstitutionProposalReviewPage() {
             <>
               <TableContainer>
                 <Table>
-                  <PurpleTableHead columns={['Proposal', 'Review status', 'Reviewers', 'Waiting', { label: 'Actions', align: 'center' }]} />
+                  <PurpleTableHead columns={['Proposal', 'Review status', 'Ethics', 'Reviewers', 'Waiting', { label: 'Actions', align: 'center' }]} />
                   <TableBody>
                     {paged.map((proposal, index) => {
                       const pi = proposal.principalInvestigator || proposal.author;
@@ -391,6 +404,7 @@ export default function InstitutionProposalReviewPage() {
                             </Box>
                           </TableCell>
                           <TableCell><ProposalStatusCell status={proposal.status} review={proposal.review} proposal={proposal} audience="institution" commentsHref={`/institution/proposals/review/${proposal.id}`} /></TableCell>
+                          <TableCell><EthicsFlag ethics={proposal.ethics} /></TableCell>
                           <TableCell><ReviewersCell proposal={proposal} /></TableCell>
                           <TableCell>
                             {days === null ? (
@@ -428,7 +442,7 @@ export default function InstitutionProposalReviewPage() {
                     })}
                     {!paged.length ? (
                       <TableRow>
-                        <TableCell colSpan={5}>
+                        <TableCell colSpan={6}>
                           <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
                             {proposals.length ? 'No proposals match these filters.' : 'No proposals have been submitted for review yet.'}
                           </Typography>

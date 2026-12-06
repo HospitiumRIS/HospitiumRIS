@@ -106,6 +106,9 @@ export default function ProposalFormSettingsPage() {
   // Ways researchers may submit (#229)
   const [savedRoutes, setSavedRoutes] = useState(null);
   const [routes, setRoutes] = useState(null);
+  // Ethics gate (#232): WARN or BLOCK approval without ethics clearance.
+  const [savedGate, setSavedGate] = useState('WARN');
+  const [ethicsGate, setEthicsGate] = useState('WARN');
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +120,8 @@ export default function ProposalFormSettingsPage() {
       setDraft(json.questions);
       setSavedRoutes(json.routes);
       setRoutes(json.routes);
+      setSavedGate(json.ethicsGate || 'WARN');
+      setEthicsGate(json.ethicsGate || 'WARN');
       setInstitutionName(json.institution?.name || null);
     } catch (e) {
       setError(e.message);
@@ -124,7 +129,7 @@ export default function ProposalFormSettingsPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const dirty = useMemo(() => Boolean(draft && saved && (JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(routes) !== JSON.stringify(savedRoutes))), [draft, saved, routes, savedRoutes]);
+  const dirty = useMemo(() => Boolean(draft && saved && (JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(routes) !== JSON.stringify(savedRoutes) || ethicsGate !== savedGate)), [draft, saved, routes, savedRoutes, ethicsGate, savedGate]);
   const noRoute = routes && !routes.form && !routes.upload;
   const cleaned = useMemo(() => normalizeQuestions(draft || []), [draft]);
   const problems = useMemo(() => questionSetErrors(cleaned), [cleaned]);
@@ -134,7 +139,7 @@ export default function ProposalFormSettingsPage() {
     setSaving(true); setError(''); setNotice('');
     try {
       const res = await fetch('/api/institution/proposal-form', {
-        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: cleaned, routes }),
+        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: cleaned, routes, ethicsGate }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) throw new Error(json.error || 'Could not save');
@@ -142,6 +147,8 @@ export default function ProposalFormSettingsPage() {
       setDraft(json.questions);
       setSavedRoutes(json.routes);
       setRoutes(json.routes);
+      setSavedGate(json.ethicsGate || 'WARN');
+      setEthicsGate(json.ethicsGate || 'WARN');
       setNotice(json.message || 'Saved.');
     } catch (e) {
       setError(e.message);
@@ -166,7 +173,7 @@ export default function ProposalFormSettingsPage() {
         ]}
         actionButton={(
           <Stack direction="row" spacing={1}>
-            <Button variant="contained" startIcon={<ResetIcon />} disabled={!dirty || saving} onClick={() => { setDraft(saved); setRoutes(savedRoutes); }} sx={whiteBtn}>Discard changes</Button>
+            <Button variant="contained" startIcon={<ResetIcon />} disabled={!dirty || saving} onClick={() => { setDraft(saved); setRoutes(savedRoutes); setEthicsGate(savedGate); }} sx={whiteBtn}>Discard changes</Button>
             <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />} disabled={!dirty || saving || problems.length > 0 || noRoute} onClick={save} sx={whiteBtn}>Save</Button>
           </Stack>
         )}
@@ -198,6 +205,18 @@ export default function ProposalFormSettingsPage() {
                   {noRoute ? <Alert severity="error" sx={{ mt: 1 }}>Keep at least one way to submit.</Alert> : null}
                 </Paper>
               ) : null}
+
+              <Paper sx={cardSx}>
+                <Typography sx={{ fontWeight: 800, color: INK }}>Ethics clearance and approval</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  Proposals and projects always show a warning when ethics approval is missing, pending, has open conditions, has expired or expires within 60 days.
+                </Typography>
+                <FormControlLabel
+                  sx={{ display: 'flex', alignItems: 'flex-start', ml: 0, py: 0.75 }}
+                  control={<Switch checked={ethicsGate === 'BLOCK'} onChange={(e) => setEthicsGate(e.target.checked ? 'BLOCK' : 'WARN')} sx={{ mt: -0.5, '& .Mui-checked': { color: `${PURPLE} !important` }, '& .Mui-checked + .MuiSwitch-track': { bgcolor: `${PURPLE} !important` } }} />}
+                  label={<Box><Typography sx={{ fontWeight: 700, color: INK }}>Require ethics clearance before approval</Typography><Typography variant="body2" color="text.secondary">When on, the research office cannot approve a proposal until an approved ethics application is linked or the study is marked as not requiring ethics review. When off, it only warns.</Typography></Box>}
+                />
+              </Paper>
 
               <Paper sx={cardSx}>
                 <Typography sx={{ fontWeight: 800, color: INK }}>Your questions</Typography>

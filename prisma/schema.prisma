@@ -1685,6 +1685,7 @@ model ProposalFormConfig {
   institutionId String   @unique
   questions     Json     @default("[]") // [{ id, label, help, type, required, options, followUp }]
   routes        Json     @default("{\"form\": true, \"upload\": true}") // Ways researchers may submit (#229)
+  ethicsGate    String   @default("WARN") // WARN | BLOCK: does missing ethics block approval (#232)
   updatedById   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
