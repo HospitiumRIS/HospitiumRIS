@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { forbidden, proposalReviewContext } from '@/lib/review-access-server';
 import { isAssignedStageReviewer, isReviewAdmin, reviewerIdentity } from '@/lib/review-access';
 import { notifyProposalOwner } from '../../../../../lib/proposal-review-comms.js';
+import { currentVersionNumber } from '../../../../../lib/proposal-versions-server.js';
 
 const STAGE_DECISIONS = ['APPROVED', 'APPROVED_WITH_CONTINGENCIES', 'DEFERRED', 'DISAPPROVED'];
 
@@ -80,7 +81,9 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: 'This stage is already closed' }, { status: 409 });
     }
     const identity = reviewerIdentity(ctx.user);
-    const already = await prisma.proposalStageReview.findFirst({ where: { stageProgressId: stageProgress.id, reviewerId: identity.reviewerId }, select: { id: true } });
+    // Revision versions (#239): reviews count per version, so a resubmission is reviewed afresh.
+    const proposalVersion = await currentVersionNumber(prisma, proposalId);
+    const already = await prisma.proposalStageReview.findFirst({ where: { stageProgressId: stageProgress.id, reviewerId: identity.reviewerId, proposalVersion }, select: { id: true } });
     if (already) {
       return NextResponse.json({ error: 'You have already reviewed this stage' }, { status: 409 });
     }
@@ -97,12 +100,13 @@ export async function POST(request, { params }) {
         decision,
         comments,
         conditions,
+        proposalVersion,
       },
     });
 
-    // Get all reviews for this stage
+    // Get all reviews for this stage on this version
     const allReviews = await prisma.proposalStageReview.findMany({
-      where: { stageProgressId: stageProgress.id },
+      where: { stageProgressId: stageProgress.id, proposalVersion },
     });
 
     // Determine if stage is complete based on approval requirements

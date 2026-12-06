@@ -30,6 +30,8 @@ import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '@/lib/proposal-options
 import { validateAnswers } from '@/lib/proposal-questions';
 import { UPLOAD_DOCUMENT_ACCEPT, checkProposalDocument, validateUploadSubmission } from '@/lib/proposal-upload';
 import { extractDocumentTitle } from '@/lib/proposal-document-title';
+import { RevisionResponsePanel, useProposalVersions } from '@/components/Proposals/ProposalVersions';
+import { missingResponses } from '@/lib/proposal-versions';
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -98,6 +100,14 @@ function UploadProposalPage() {
     }).catch(() => {});
   }, []);
 
+  // Revision versions (#239): what the office asked for, and the researcher's answers.
+  const revision = useProposalVersions(status === 'REVISION_REQUESTED' ? id : null);
+  const [responses, setResponses] = useState(null);
+  const [missingRevision, setMissingRevision] = useState([]);
+  useEffect(() => {
+    if (revision.pendingRevision) setResponses((r) => r ?? (revision.draftResponses || {}));
+  }, [revision.pendingRevision]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Reopen a draft or a proposal returned for revisions.
   const load = useCallback(async (pid) => {
     try {
@@ -164,7 +174,8 @@ function UploadProposalPage() {
     linkedEthicsApplicationId: form.ethicsChoice === 'link' ? form.linkedEthicsApplicationId || null : null,
     milestones: [], deliverables: [], researchAreas: [],
     customAnswers: Object.fromEntries(Object.entries(form.customAnswers || {}).filter(([, v]) => !isFile(v))),
-  }), [form, piName, user, ethicsApp]);
+    revisionResponses: responses || undefined,
+  }), [form, piName, user, ethicsApp, responses]);
 
   const save = async (nextStatus) => {
     const body = new FormData();
@@ -197,6 +208,13 @@ function UploadProposalPage() {
     const q = validateAnswers(questions.list || [], asSaved);
     setErrors(Object.fromEntries(v.errors.map((e) => [e.field, e.message])));
     setQuestionErrors(Object.fromEntries(q.errors.map((e) => [e.id, e.message])));
+    const missing = revision.pendingRevision ? missingResponses(revision.pendingRevision.requirements, responses || {}) : [];
+    setMissingRevision(missing);
+    if (missing.length) {
+      setError(`Respond to each requested change before resubmitting (${missing.length} missing).`);
+      document.getElementById('revision-responses')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (!v.ok || !q.ok) {
       setError(`Before submitting: ${[...v.errors.map((e) => e.message), ...q.errors.map((e) => e.message)].join(' ')}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -271,7 +289,13 @@ function UploadProposalPage() {
         ) : (
           <Stack spacing={2.5}>
             {error ? <Alert severity="error" onClose={() => setError('')}>{error}</Alert> : null}
-            {status === 'REVISION_REQUESTED' ? <Alert severity="warning">The research office asked for revisions. Update the document or the details, then submit again.</Alert> : null}
+            {status === 'REVISION_REQUESTED' && !revision.pendingRevision ? <Alert severity="warning">The research office asked for revisions. Update the document or the details, then submit again.</Alert> : null}
+            <RevisionResponsePanel
+              pending={revision.pendingRevision}
+              value={responses || {}}
+              missing={missingRevision}
+              onChange={(next) => { setResponses(next); setMissingRevision((m) => m.filter((i) => !String(next[i] || '').trim())); }}
+            />
 
             <Section n={1} title="Proposal document" hint="The full proposal reviewers will read. PDF or Word, up to 25 MB.">
               {doc ? (
