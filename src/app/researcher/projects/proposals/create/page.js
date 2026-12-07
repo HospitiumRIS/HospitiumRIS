@@ -89,7 +89,7 @@ import { useAuth } from '../../../../../components/AuthProvider';
 import TipTapEditor from '../../../../../components/common/TipTapEditor';
 import { useTranslation } from 'react-i18next';
 import { ProposalQuestionFields } from '../../../../../components/Proposals/ProposalQuestions';
-import { validateAnswers } from '../../../../../lib/proposal-questions';
+import { answersForDisplay, validateAnswers } from '../../../../../lib/proposal-questions';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
 import { RevisionChecklist, StepRevisionNotes, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
 import { diffProposalSnapshots, proposalSnapshot } from '../../../../../lib/proposal-versions';
@@ -200,10 +200,13 @@ const steps = [
   'Ethical Considerations',
   'Data Management Plan',
   'Supporting Files',
+  'Institution Questions',
   'Proposal Summary'
 ];
 
 const PURPLE = '#8b6cbc';
+// Institution questions get their own step (#250); it is skipped when there are none.
+const QUESTIONS_STEP = 7;
 
 // Ethics position (#247), same values as the upload page; the ethics gate (#232) reads them.
 const ETHICS_CHOICES = [
@@ -382,6 +385,7 @@ const STEP_META = [
   { label: 'Ethics', title: 'Ethical considerations', hint: 'Link an approval, or say why there is none' },
   { label: 'Data plan', title: 'Data management plan', hint: 'How data will be collected, stored and shared' },
   { label: 'Files', title: 'Supporting files', hint: 'Upload documents and note their relevance' },
+  { label: 'Questions', title: 'Institution questions', hint: 'What your institution asks about every proposal' },
   { label: 'Review', title: 'Proposal summary', hint: 'Check details, then submit' },
 ];
 
@@ -725,6 +729,9 @@ const CreateProposalPage = () => {
     status: 'Draft'
   });
   const [institutionQuestions, setInstitutionQuestions] = useState({ questions: [], institutionName: null, loaded: false });
+  const hasQuestionsStep = (institutionQuestions.questions || []).length > 0;
+  // Steps shown in the bar: the questions step only when the institution asks any (#250).
+  const visibleSteps = STEP_META.map((_, i) => i).filter((i) => i !== QUESTIONS_STEP || hasQuestionsStep);
   const [questionErrors, setQuestionErrors] = useState({});
 
   // Track changes to form data
@@ -1230,7 +1237,7 @@ const CreateProposalPage = () => {
     const questionCheck = validateAnswers(institutionQuestions.questions || [], asSaved);
     if (!questionCheck.ok) {
       setQuestionErrors(Object.fromEntries(questionCheck.errors.map((e) => [e.id, e.message])));
-      setActiveStep(steps.length - 1);
+      setActiveStep(QUESTIONS_STEP);
       setSnackbar({ open: true, message: `Answer the institution's questions before submitting (${questionCheck.errors.length} missing).`, severity: 'warning' });
       return;
     }
@@ -1678,13 +1685,13 @@ const CreateProposalPage = () => {
       if (hasUnsavedChanges) {
         handleAutoSave();
       }
-      setActiveStep(prev => prev + 1);
+      setActiveStep(prev => (prev + 1 === QUESTIONS_STEP && !hasQuestionsStep ? prev + 2 : prev + 1));
     }
   };
 
   const handleBack = () => {
     if (activeStep > 0) {
-      setActiveStep(prev => prev - 1);
+      setActiveStep(prev => (prev - 1 === QUESTIONS_STEP && !hasQuestionsStep ? prev - 2 : prev - 1));
     }
   };
 
@@ -3106,10 +3113,29 @@ const CreateProposalPage = () => {
           </Box>
         );
 
-      case 7: // Proposal Summary
+      case 7: // Institution questions (#250), only when the institution has any
         return (
           <Box>
-            <StepIntro index={8} title="Proposal summary" hint="Check details, then submit" />
+            <StepIntro index={8} title={`${institutionQuestions.institutionName || 'Institution'} questions`} hint="Asked by your institution on every proposal" />
+              <Box sx={{ mb: 3 }}>
+                <ProposalQuestionFields
+                  questions={institutionQuestions.questions}
+                  institutionName={institutionQuestions.institutionName}
+                  answers={formData.customAnswers || {}}
+                  errors={questionErrors}
+                  onChange={(next) => {
+                    setFormData((prev) => ({ ...prev, customAnswers: next }));
+                    if (Object.keys(questionErrors).length) setQuestionErrors({});
+                  }}
+                />
+              </Box>
+          </Box>
+        );
+
+      case 8: // Proposal Summary
+        return (
+          <Box>
+            <StepIntro index={hasQuestionsStep ? 9 : 8} title="Proposal summary" hint="Check details, then submit" />
             {pendingRevisionInfo ? (
               <Paper sx={{ ...sectionCardSx, mb: 2, borderColor: '#fcd34d' }}>
                 <Typography variant="h6" sx={{ fontWeight: 600, color: '#2D3748', fontSize: '1.1rem' }}>
@@ -3153,20 +3179,6 @@ const CreateProposalPage = () => {
               </Alert>
             ) : null}
 
-            {institutionQuestions.questions?.length ? (
-              <Box sx={{ mb: 3 }}>
-                <ProposalQuestionFields
-                  questions={institutionQuestions.questions}
-                  institutionName={institutionQuestions.institutionName}
-                  answers={formData.customAnswers || {}}
-                  errors={questionErrors}
-                  onChange={(next) => {
-                    setFormData((prev) => ({ ...prev, customAnswers: next }));
-                    if (Object.keys(questionErrors).length) setQuestionErrors({});
-                  }}
-                />
-              </Box>
-            ) : null}
 
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {[
@@ -3240,6 +3252,15 @@ const CreateProposalPage = () => {
                   ['Relevance', truncateText(formData.publicationRelevance, 140)],
                 ],
               },
+              // The institution's questions and the answers given (#250).
+              ...(hasQuestionsStep ? [{
+                step: QUESTIONS_STEP,
+                title: `${institutionQuestions.institutionName || 'Institution'} questions`,
+                rows: answersForDisplay(
+                  institutionQuestions.questions,
+                  Object.fromEntries(Object.entries(formData.customAnswers || {}).map(([k, v]) => [k, v instanceof File ? { fileName: v.name } : v])),
+                ).map((a) => [a.label, [a.text, a.detail].filter(Boolean).join(' · ')]),
+              }] : []),
             ].map((section) => (
               <Paper key={section.title} sx={sectionCardSx}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} sx={{ mb: 1.25 }}>
@@ -3323,7 +3344,9 @@ const CreateProposalPage = () => {
         return true; // Optional step
       case 6: // Publications & Files
         return true; // Optional step
-      case 7: // Summary
+      case 7: // Institution questions (checked on submit)
+        return true;
+      case 8: // Summary
         return true; // Optional step - summary is for review only
       default:
         return false;
@@ -3416,7 +3439,7 @@ const CreateProposalPage = () => {
         >
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }} flexWrap="wrap" gap={1}>
             <Typography variant="body2" sx={{ fontWeight: 700, color: '#1e293b' }}>
-              Step {activeStep + 1} of {steps.length}: {STEP_META[activeStep].title}
+              Step {visibleSteps.indexOf(activeStep) + 1} of {visibleSteps.length}: {activeStep === QUESTIONS_STEP ? `${institutionQuestions.institutionName || 'Institution'} questions` : STEP_META[activeStep].title}
             </Typography>
             <Typography variant="caption" sx={{ fontWeight: 700, color: PURPLE }}>
               {percentComplete}% complete{missingFields.length ? ` · ${missingFields.length} required field${missingFields.length === 1 ? '' : 's'} missing` : ''}
@@ -3434,6 +3457,7 @@ const CreateProposalPage = () => {
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
             {STEP_META.map((item, index) => {
+              if (!visibleSteps.includes(index)) return null;
               // A step is complete when its required fields are filled (#246); a step with
               // nothing required counts once visited. Missing fields show as a count once
               // the step was visited or a submit was tried.
