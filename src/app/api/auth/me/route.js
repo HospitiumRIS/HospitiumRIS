@@ -27,6 +27,7 @@ export async function GET(request) {
         institution: true,
         secondaryInstitution: true,
         foundation: true,
+        researchProfile: { select: { department: true } },
       }
     });
 
@@ -63,6 +64,8 @@ export async function GET(request) {
         orcidFamilyName: user.orcidFamilyName,
         avatarUrl: user.avatarUrl || null,
         primaryInstitution: user.primaryInstitution,
+        // From the research profile, e.g. for the PI row on the proposal form (#259).
+        department: user.researchProfile?.department || null,
         accountType: user.accountType,
         role: user.accountType, // For compatibility
         status: user.status,

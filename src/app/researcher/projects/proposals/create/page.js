@@ -95,7 +95,7 @@ import { RevisionChecklist, StepRevisionNotes, useProposalVersions } from '../..
 import { diffProposalSnapshots, proposalSnapshot } from '../../../../../lib/proposal-versions';
 import { itemStatuses } from '../../../../../lib/revision-items';
 import { ethicsGate } from '../../../../../lib/ethics-gate';
-import { STEPS_WITH_REQUIREMENTS, completionPercent, missingByStep, missingRequirements } from '../../../../../lib/proposal-requirements';
+import { STEPS_WITH_REQUIREMENTS, completionPercent, missingByStep, missingRequirements, wordCount } from '../../../../../lib/proposal-requirements';
 
 const RESEARCH_FIELDS = [
   'Cardiology',
@@ -219,6 +219,30 @@ const ETHICS_LOOK_COLORS = {
 };
 const ethicsChoiceOf = (p) => (p?.linkedEthicsApplicationId ? 'link' : p?.ethicsApprovalStatus === 'Not Required' ? 'none' : p?.ethicsApprovalStatus === 'Pending' ? 'pending' : '');
 
+// Amounts show with thousands separators and are kept as plain numbers (#259).
+const parseAmountInput = (text) => {
+  const cleaned = String(text ?? '').replace(/[^0-9.]/g, '');
+  const [whole, ...rest] = cleaned.split('.');
+  return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
+};
+const formatAmountInput = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  const [whole, frac] = String(value).split('.');
+  const grouped = (whole || '0').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return frac !== undefined ? `${grouped}.${frac}` : grouped;
+};
+
+// Live word count under long text fields (#259); min/max mark a recommended range.
+function WordCount({ value, min = null, max = null }) {
+  const n = wordCount(value);
+  const outside = n > 0 && ((min && n < min) || (max && n > max));
+  return (
+    <Typography variant="caption" sx={{ display: 'block', mt: 0.75, textAlign: 'right', color: outside ? '#b45309' : '#64748b', fontWeight: outside ? 700 : 500 }}>
+      {n} word{n === 1 ? '' : 's'}{min && max ? ` · recommended ${min}–${max}` : ''}
+    </Typography>
+  );
+}
+
 // Review summary rows that stand for required fields (#246).
 const SUMMARY_REQUIREMENT_KEYS = {
   Title: ['title'],
@@ -294,8 +318,9 @@ const buildProposalSubmitData = (formData, user, status) => {
     researchObjectives: formData.researchObjectives,
     methodology: formData.methodology,
     abstract: formData.abstract,
-    milestones: formData.milestones,
-    deliverables: formData.deliverables,
+    // Untitled rows are never saved (#259): an empty "Milestone 1" is not a milestone.
+    milestones: (formData.milestones || []).filter((m) => String(m?.title || '').trim()),
+    deliverables: (formData.deliverables || []).filter((d) => String(d?.title || '').trim()),
     fundingSource: formData.fundingSource,
     grantNumber: formData.grantNumber,
     fundingInstitution: formData.fundingInstitution,
@@ -1442,74 +1467,7 @@ const CreateProposalPage = () => {
 
   // Publications are now filtered on the server side
 
-  // Collaborative proposals handlers
-  const [collaborativeProposalSearch, setCollaborativeProposalSearch] = useState('');
-  const [availableCollaborativeProposals, setAvailableCollaborativeProposals] = useState([]);
-  const [collaborativeProposalsLoading, setCollaborativeProposalsLoading] = useState(false);
-  const [collaborativeProposalsError, setCollaborativeProposalsError] = useState(null);
-
-  // Fetch collaborative proposals from database
-  const fetchCollaborativeProposals = async (searchTerm = '') => {
-    setCollaborativeProposalsLoading(true);
-    setCollaborativeProposalsError(null);
-    
-    try {
-      const params = new URLSearchParams();
-      if (searchTerm) {
-        params.append('search', searchTerm);
-      }
-      params.append('type', 'Proposal');
-      params.append('limit', '20');
-      
-      const response = await fetch(`/api/manuscripts?${params}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch collaborative proposals');
-      }
-      
-      const data = await response.json();
-      setAvailableCollaborativeProposals(data.manuscripts || []);
-    } catch (error) {
-      console.error('Error fetching collaborative proposals:', error);
-      setCollaborativeProposalsError('Failed to load collaborative proposals. Please try again.');
-      setAvailableCollaborativeProposals([]);
-    } finally {
-      setCollaborativeProposalsLoading(false);
-    }
-  };
-
-  // Load collaborative proposals on component mount
-  useEffect(() => {
-    fetchCollaborativeProposals();
-  }, []);
-
-  // Debounced search for collaborative proposals
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (collaborativeProposalSearch.length >= 2 || collaborativeProposalSearch.length === 0) {
-        fetchCollaborativeProposals(collaborativeProposalSearch);
-      }
-    }, 500);
-
-    return () => clearTimeout(timeoutId);
-  }, [collaborativeProposalSearch]);
-
-  const handleCollaborativeProposalSelect = (proposal) => {
-    if (!formData.linkedCollaborativeProposals.find(p => p.id === proposal.id)) {
-      setFormData(prev => ({
-        ...prev,
-        linkedCollaborativeProposals: [...prev.linkedCollaborativeProposals, proposal]
-      }));
-    }
-  };
-
-  const removeCollaborativeProposal = (proposalId) => {
-    setFormData(prev => ({
-      ...prev,
-      linkedCollaborativeProposals: prev.linkedCollaborativeProposals.filter(p => p.id !== proposalId)
-    }));
-  };
-
-  // Collaborative proposals are now filtered on the server side
+  // Collaborative proposals (#249): no longer linked from the form; existing links are kept as they are.
 
   // Milestone handlers
   const handleAddMilestone = () => {
@@ -1600,7 +1558,7 @@ const CreateProposalPage = () => {
     institution: usingProfilePi
       ? (user?.primaryInstitution || '')
       : (formData.principalInvestigatorInstitution || formData.principalInvestigatorAffiliations?.[0] || ''),
-    department: usingProfilePi ? '' : (formData.principalInvestigatorDepartment || ''),
+    department: usingProfilePi ? (user?.department || '') : (formData.principalInvestigatorDepartment || ''),
     email: usingProfilePi ? (user?.email || '') : (formData.principalInvestigatorEmail || ''),
   };
   // Required fields (#246): what is still missing before this proposal can be submitted.
@@ -1640,8 +1598,8 @@ const CreateProposalPage = () => {
     abstract: formData.abstract,
     researchObjectives: formData.researchObjectives,
     methodology: formData.methodology,
-    milestones: formData.milestones,
-    deliverables: formData.deliverables,
+    milestones: (formData.milestones || []).filter((m) => String(m?.title || '').trim()),
+    deliverables: (formData.deliverables || []).filter((d) => String(d?.title || '').trim()),
     fundingSource: formData.fundingSource,
     fundingInstitution: formData.fundingInstitution,
     grantNumber: formData.grantNumber,
@@ -1772,6 +1730,9 @@ const CreateProposalPage = () => {
               <TextField
                 fullWidth
                 label="Project Title *"
+                multiline
+                minRows={1}
+                maxRows={3}
                 value={formData.title}
                 onChange={(e) => handleInputChange('title', e.target.value)}
                 placeholder="Enter a descriptive title for your research project"
@@ -1897,7 +1858,11 @@ const CreateProposalPage = () => {
                           {selectedPi.orcidId || 'Not set'}
                         </TableCell>
                         <TableCell>{selectedPi.institution || 'Not set'}</TableCell>
-                        <TableCell>{selectedPi.department || 'Not set'}</TableCell>
+                        <TableCell>
+                          {selectedPi.department || (usingProfilePi ? (
+                            <Box component="a" href="/researcher/profile" target="_blank" sx={{ color: PURPLE, fontWeight: 600, fontSize: '0.82rem' }}>Add to your profile</Box>
+                          ) : '—')}
+                        </TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>
@@ -1984,7 +1949,7 @@ const CreateProposalPage = () => {
                             <TableCell sx={{ fontWeight: 700, color: '#1e293b' }}>{coInv.name || 'Not recorded'}</TableCell>
                             <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{coInv.orcidId || 'Not set'}</TableCell>
                             <TableCell>{coInv.institution || 'Not set'}</TableCell>
-                            <TableCell>{coInv.department || 'Not set'}</TableCell>
+                            <TableCell>{coInv.department || '—'}</TableCell>
                             <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                               <Tooltip title="Remove">
                                 <IconButton size="small" onClick={() => handleRemoveCoInvestigator(index)} sx={{ color: '#b91c1c' }}>
@@ -2272,6 +2237,7 @@ const CreateProposalPage = () => {
                 placeholder="What do you aim to achieve with this research? List your primary and secondary objectives..."
                 minHeight="200px"
               />
+              <WordCount value={formData.researchObjectives} />
             </Paper>
 
             {/* Research Methods Card */}
@@ -2288,6 +2254,7 @@ const CreateProposalPage = () => {
                 placeholder="Include your research design, data collection methods, analysis techniques, and any tools or instruments you will use..."
                 minHeight="200px"
               />
+              <WordCount value={formData.methodology} />
             </Paper>
 
             {/* Abstract Card */}
@@ -2304,6 +2271,7 @@ const CreateProposalPage = () => {
                 placeholder="Include background, objectives, methodology, expected outcomes, and significance..."
                 minHeight="250px"
               />
+              <WordCount value={formData.abstract} min={250} max={500} />
             </Paper>
 
             </Box>
@@ -2659,10 +2627,10 @@ const CreateProposalPage = () => {
                 />
                 <TextField
                   fullWidth
-                  type="number"
                   label="Total proposed amount"
-                  value={formData.totalBudgetAmount}
-                  onChange={(e) => handleInputChange('totalBudgetAmount', e.target.value)}
+                  inputMode="decimal"
+                  value={formatAmountInput(formData.totalBudgetAmount)}
+                  onChange={(e) => handleInputChange('totalBudgetAmount', parseAmountInput(e.target.value))}
                   placeholder="0.00"
                   InputProps={{
                     startAdornment: (
@@ -3237,7 +3205,7 @@ const CreateProposalPage = () => {
                 title: 'Funding and budget',
                 rows: [
                   ['Funding source', formData.fundingSource],
-                  ['Proposed amount', formData.totalBudgetAmount ? `${currencySymbol(formData.budgetCurrency)} ${formData.totalBudgetAmount}` : ''],
+                  ['Proposed amount', formData.totalBudgetAmount ? `${currencySymbol(formData.budgetCurrency)} ${formatAmountInput(formData.totalBudgetAmount)}` : ''],
                   ['Currency', formData.budgetCurrency],
                   ['Budget documents', (formData.budgetDocuments || []).length ? `${formData.budgetDocuments.length} uploaded` : 'None'],
                 ],
@@ -3313,108 +3281,6 @@ const CreateProposalPage = () => {
               </Paper>
             ))}
 
-            <Paper sx={sectionCardSx}>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600, color: '#2D3748', fontSize: '1.1rem' }}>
-                  Collaborative proposals
-                </Typography>
-                {formData.linkedCollaborativeProposals.length > 0 ? (
-                  <Chip size="small" label={formData.linkedCollaborativeProposals.length} sx={{ height: 20, fontWeight: 700, bgcolor: alpha(PURPLE, 0.12), color: PURPLE }} />
-                ) : null}
-              </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                Optional. Link related collaborative writing work.
-              </Typography>
-              <Autocomplete
-                fullWidth
-                options={availableCollaborativeProposals.filter(
-                  (item) => !formData.linkedCollaborativeProposals.some((linked) => linked.id === item.id)
-                )}
-                getOptionLabel={(option) => option.title || ''}
-                loading={collaborativeProposalsLoading}
-                onInputChange={(event, newInputValue) => setCollaborativeProposalSearch(newInputValue)}
-                onChange={(event, newValue) => {
-                  if (newValue) {
-                    handleCollaborativeProposalSelect(newValue);
-                    setCollaborativeProposalSearch('');
-                  }
-                }}
-                value={null}
-                inputValue={collaborativeProposalSearch}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    placeholder="Search by title or author"
-                    InputProps={{
-                      ...params.InputProps,
-                      startAdornment: (
-                        <>
-                          <SearchIcon sx={{ color: PURPLE, fontSize: 20, ml: 0.5, mr: 0.5 }} />
-                          {params.InputProps.startAdornment}
-                        </>
-                      ),
-                      endAdornment: (
-                        <>
-                          {collaborativeProposalsLoading ? <CircularProgress color="inherit" size={18} /> : null}
-                          {params.InputProps.endAdornment}
-                        </>
-                      ),
-                    }}
-                    sx={fieldFocusSx}
-                  />
-                )}
-                renderOption={(props, option) => (
-                  <li {...props} key={option.id}>
-                    <Box sx={{ width: '100%', py: 0.5 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#1e293b' }}>
-                        {option.title}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {[option.authors, option.status, option.type].filter(Boolean).join(' · ')}
-                      </Typography>
-                    </Box>
-                  </li>
-                )}
-                noOptionsText={
-                  collaborativeProposalsError
-                    ? collaborativeProposalsError
-                    : collaborativeProposalSearch
-                      ? 'No collaborative proposals match this search'
-                      : 'Start typing to search'
-                }
-              />
-              {formData.linkedCollaborativeProposals.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                  No collaborative proposals linked yet.
-                </Typography>
-              ) : (
-                <Stack spacing={1} sx={{ mt: 1.5 }}>
-                  {formData.linkedCollaborativeProposals.map((proposal) => (
-                    <Stack
-                      key={proposal.id}
-                      direction="row"
-                      justifyContent="space-between"
-                      alignItems="center"
-                      sx={{ px: 1.25, py: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1.5 }}
-                    >
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#1e293b' }}>
-                          {proposal.title || 'Untitled proposal'}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {[proposal.authors, proposal.status, proposal.type].filter(Boolean).join(' · ') || 'Linked record'}
-                        </Typography>
-                      </Box>
-                      <Tooltip title="Remove">
-                        <IconButton size="small" onClick={() => removeCollaborativeProposal(proposal.id)} sx={{ color: '#b91c1c' }}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  ))}
-                </Stack>
-              )}
-            </Paper>
             </Box>
           </Box>
         );
