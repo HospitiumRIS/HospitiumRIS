@@ -13,6 +13,7 @@ import mammoth from 'mammoth';
 import JSZip from 'jszip';
 import { cleanTitle, titleFromDocxParts } from './proposal-document-title.js';
 import { extractReferences } from './reference-import.js';
+import { extractAuthors } from './author-import.js';
 
 export const DOCX_MAX_BYTES = 25 * 1024 * 1024;
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -65,6 +66,12 @@ export async function inspectDocx(buffer) {
   return {
     documentXml,
     title: titleFromDocxParts({ coreXml, documentXml }),
+    // The Author property, a hint for the authors step (#272)
+    creator: (coreXml.match(/<dc:creator>([\s\S]*?)<\/dc:creator>/) || [])[1]?.trim() || '',
+    // Document properties used as fallbacks for the details step
+    keywords: (coreXml.match(/<cp:keywords>([\s\S]*?)<\/cp:keywords>/) || [])[1]?.trim() || '',
+    subject: (coreXml.match(/<dc:subject>([\s\S]*?)<\/dc:subject>/) || [])[1]?.trim() || '',
+    category: (coreXml.match(/<cp:category>([\s\S]*?)<\/cp:category>/) || [])[1]?.trim() || '',
     comments: count(commentsXml, /<w:comment\b/g),
     insertions: count(documentXml, /<w:ins\b/g),
     deletions: count(documentXml, /<w:del\b/g),
@@ -102,6 +109,72 @@ export function summarizeHtml(html = '') {
     references,
     referencesHeading: Boolean(refHeading),
   };
+}
+
+const decodeEntities = (s = '') => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const ABSTRACT_HEADING = /^(abstract|summary|structured abstract)\s*:?$/i;
+const KEYWORDS_LABEL = /^(key\s?words?|index terms)\s*[:.\-–—]?\s*/i;
+const FIELD_LABEL = /^(research (field|area)|subject area|field of study|discipline|specialty|speciality)\s*[:.\-–—]\s*/i;
+
+/** The blocks of the converted HTML: { tag, text, isHeading }. */
+function blocksOf(html = '') {
+  return [...String(html).matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => {
+    const text = stripTags(m[2]);
+    // A short paragraph that is all bold reads as a heading too.
+    const boldOnly = m[1] === 'p' && /^\s*<strong>[\s\S]*<\/strong>\s*$/.test(m[2]) && text.length <= 60;
+    return { tag: m[1], text, isHeading: /^h/.test(m[1]) || boldOnly };
+  });
+}
+
+/**
+ * The abstract, for the manuscript description: the paragraphs under an "Abstract"
+ * heading, or a paragraph that starts "Abstract:". Structured abstracts keep their
+ * labels. Up to 5,000 characters.
+ */
+export function extractAbstract(html = '') {
+  const blocks = blocksOf(html);
+  const at = blocks.findIndex((b) => (b.isHeading && ABSTRACT_HEADING.test(b.text)));
+  let parts = [];
+  if (at >= 0) {
+    for (const b of blocks.slice(at + 1)) {
+      if ((b.tag.startsWith('h') || (b.isHeading && !/:\s*$/.test(b.text))) && !/^(background|methods?|results?|conclusions?|objectives?|aims?|findings|interpretation|funding)\b/i.test(b.text)) break;
+      if (KEYWORDS_LABEL.test(b.text)) break;
+      parts.push(b.text);
+    }
+  } else {
+    const inline = blocks.find((b) => /^(abstract|summary)\s*[:.\-–—]\s*\S/i.test(b.text));
+    if (inline) parts = [inline.text.replace(/^(abstract|summary)\s*[:.\-–—]\s*/i, '')];
+  }
+  const text = parts.join('\n\n').trim();
+  if (text.length < 40) return '';
+  return text.length > 5000 ? `${text.slice(0, 4997).replace(/\s+\S*$/, '')}…` : text;
+}
+
+const splitKeywords = (s) => [...new Set(String(s)
+  .split(/\s*[;,·•|]\s*/)
+  .map((k) => k.replace(/^[\s.]+|[\s.]+$/g, ''))
+  .filter((k) => k.length > 1 && k.length <= 60))].slice(0, 15);
+
+/** Keywords: a "Keywords:" line (or a Keywords heading and the line under it), else the document property. */
+export function extractKeywords(html = '', property = '') {
+  const blocks = blocksOf(html);
+  for (let i = 0; i < blocks.length; i += 1) {
+    const b = blocks[i];
+    if (!KEYWORDS_LABEL.test(b.text)) continue;
+    const rest = b.text.replace(KEYWORDS_LABEL, '');
+    const line = rest || (blocks[i + 1] && !blocks[i + 1].tag.startsWith('h') ? blocks[i + 1].text : '');
+    const found = splitKeywords(line);
+    if (found.length) return found;
+  }
+  return splitKeywords(decodeEntities(property));
+}
+
+/** Research field: a "Research field:" / "Subject area:" line, else the Subject or Category property. */
+export function extractField(html = '', { subject = '', category = '' } = {}) {
+  const line = blocksOf(html).find((b) => FIELD_LABEL.test(b.text));
+  const value = line ? line.text.replace(FIELD_LABEL, '') : decodeEntities(subject || category);
+  const clean = String(value).replace(/[.;]\s*$/, '').trim();
+  return clean.length > 1 && clean.length <= 120 ? clean : '';
 }
 
 /** Remove the paragraph or heading that is the title: it lives in the title field. */
@@ -143,7 +216,7 @@ export function guessManuscriptType(title = '', text = '') {
  * Convert a .docx buffer for the editor.
  * @param buffer    the file
  * @param saveImage async (Buffer, contentType, index) => src URL; null to drop images
- * @returns { html, title, type, report, references }
+ * @returns { html, title, type, report, references, authors, details }
  */
 export async function convertDocx(buffer, { saveImage = null, fileName = '' } = {}) {
   const inside = await inspectDocx(buffer);
@@ -168,8 +241,22 @@ export async function convertDocx(buffer, { saveImage = null, fileName = '' } = 
   } catch (error) {
     console.error('manuscript import: references not read', error);
   }
+  // Authors on the title page for the invite step (#272)
+  let authors = [];
+  try {
+    authors = extractAuthors(html, { documentAuthor: inside.creator });
+  } catch (error) {
+    console.error('manuscript import: authors not read', error);
+  }
+  // Details found in the document, prefilled in the details step
+  const details = {
+    description: extractAbstract(html),
+    keywords: extractKeywords(html, inside.keywords),
+    field: extractField(html, inside),
+  };
   const report = {
     ...summary,
+    authors: authors.length,
     references: Math.max(summary.references, references.references.length),
     referenceSource: references.source,
     footnotes: inside.footnotes,
@@ -184,5 +271,5 @@ export async function convertDocx(buffer, { saveImage = null, fileName = '' } = 
     ],
     titleFromDocument: Boolean(cleanTitle(inside.title)),
   };
-  return { html, title, type: guessManuscriptType(title, stripTags(html)), report, references };
+  return { html, title, type: guessManuscriptType(title, stripTags(html)), report, references, authors, details };
 }

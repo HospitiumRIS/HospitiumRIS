@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth-server';
 import { addPublicationToUserLibrary, userLibraryWhere } from '@/lib/publication-library';
 import { resolveReferences, STATUS } from '@/lib/reference-lookup';
+import { shareReferenceFolder } from '@/lib/manuscript-reference-folder';
 import {
   EDITOR_STYLE,
   buildReferenceList,
@@ -224,6 +225,12 @@ export async function POST(request, { params }) {
       importSource: { ...source, citationStyle: EDITOR_STYLE[found.style] || 'APA', referencesImport: summary },
     },
   });
+
+  // Anyone already on the manuscript gets the folder too (#272)
+  if (folder) {
+    const members = await prisma.manuscriptCollaborator.findMany({ where: { manuscriptId: manuscript.id }, select: { userId: true } });
+    await shareReferenceFolder(prisma, manuscript.id, members.map((m) => m.userId)).catch((error) => console.error('Reference folder not shared:', error));
+  }
 
   return NextResponse.json({ success: true, ...summary });
 }

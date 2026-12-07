@@ -22,13 +22,25 @@ export async function POST(request) {
     const {
       manuscriptId,
       orcidId,
-      email,
+      email: requestedEmail,
       givenName,
       familyName,
       affiliation,
       role = 'CONTRIBUTOR',
-      message
+      message,
+      // A Hospitium user picked by account (#272): their email is used without being shown
+      inviteeUserId
     } = await request.json();
+
+    let email = requestedEmail;
+    let invitee = null;
+    if (inviteeUserId) {
+      invitee = await prisma.user.findUnique({ where: { id: String(inviteeUserId) }, select: { email: true, givenName: true, familyName: true, orcidGivenNames: true, orcidFamilyName: true, primaryInstitution: true } });
+      if (!invitee) {
+        return NextResponse.json({ error: 'That researcher was not found' }, { status: 404 });
+      }
+      email = invitee.email;
+    }
 
     // Validate required fields
     if (!manuscriptId) {
@@ -38,7 +50,7 @@ export async function POST(request) {
       );
     }
 
-    const emailError = getInstitutionalEmailError(email);
+    const emailError = inviteeUserId ? null : getInstitutionalEmailError(email);
     if (emailError) {
       return NextResponse.json(
         { error: emailError },
@@ -79,15 +91,21 @@ export async function POST(request) {
       );
     }
 
-    let invitedUserId = null;
+    let invitedUserId = inviteeUserId ? String(inviteeUserId) : null;
     const inviteeEmail = normalizeEmail(email);
     let inviteeGivenName = givenName;
     let inviteeFamilyName = familyName;
     let inviteeAffiliation = affiliation;
     let isExistingUser = false;
+    if (invitee) {
+      inviteeGivenName = invitee.givenName || invitee.orcidGivenNames || givenName;
+      inviteeFamilyName = invitee.familyName || invitee.orcidFamilyName || familyName;
+      inviteeAffiliation = invitee.primaryInstitution || affiliation;
+      isExistingUser = true;
+    }
 
     // Check if user exists by ORCID ID
-    if (orcidId) {
+    if (orcidId && !invitedUserId) {
       const existingUser = await prisma.user.findFirst({
         where: { orcidId: orcidId }
       });

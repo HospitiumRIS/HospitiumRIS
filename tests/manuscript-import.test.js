@@ -10,6 +10,9 @@ import {
   guessManuscriptType,
   removeTitleBlock,
   summarizeHtml,
+  extractAbstract,
+  extractKeywords,
+  extractField,
 } from '../src/lib/manuscript-import.js';
 
 // 1×1 transparent PNG
@@ -128,6 +131,28 @@ describe('manuscripts from Word (#270)', () => {
     const s = summarizeHtml('<h1>Intro</h1><p>a b c</p><h2>References</h2><ol><li>x</li><li>y</li></ol>');
     assert.equal(s.references, 2);
     assert.equal(s.headings, 2);
+  });
+
+  it('picks up the abstract, keywords and research field for the details step', () => {
+    const html = '<p>Authors</p><h2>Abstract</h2><p><strong>Background:</strong> Neonatal mortality remains high in Kenyan county hospitals.</p><p><strong>Methods:</strong> A stepped-wedge trial in 12 units.</p><p>Keywords: bubble CPAP; neonatal care, Kenya · low-resource settings</p><h1>Introduction</h1><p>Body text.</p>';
+    const abstract = extractAbstract(html);
+    assert.match(abstract, /^Background: Neonatal mortality remains high/);
+    assert.match(abstract, /Methods: A stepped-wedge trial in 12 units\.$/);
+    assert.ok(!/Keywords|Body text/.test(abstract));
+    assert.deepEqual(extractKeywords(html), ['bubble CPAP', 'neonatal care', 'Kenya', 'low-resource settings']);
+    assert.equal(extractAbstract('<p>Abstract: We studied kangaroo mother care coverage in five Kenyan counties over two years.</p>'), 'We studied kangaroo mother care coverage in five Kenyan counties over two years.');
+    assert.equal(extractAbstract('<h1>Introduction</h1><p>No abstract here at all in this document.</p>'), '');
+    assert.deepEqual(extractKeywords('<p><strong>Key words</strong></p><p>malaria, Kisumu</p>'), ['malaria', 'Kisumu']);
+    assert.deepEqual(extractKeywords('<p>Nothing</p>', 'neonatology; CPAP'), ['neonatology', 'CPAP']);
+    assert.equal(extractField('<p>Research field: Neonatology.</p>'), 'Neonatology');
+    assert.equal(extractField('<p>x</p>', { subject: 'Public Health' }), 'Public Health');
+    assert.equal(extractField('<p>x</p>'), '');
+  });
+
+  it('reads the authors from the title page (#272)', async () => {
+    const out = await convertDocx(await buildDocx());
+    assert.deepEqual(out.authors.map((a) => a.name), ['Justinah Kavata Maluni', 'Joy Owango']);
+    assert.equal(out.report.authors, 2);
   });
 
   it('finds the typed references and their numbered citations (#271)', async () => {
