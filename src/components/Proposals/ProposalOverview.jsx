@@ -239,7 +239,8 @@ export default function ProposalOverview({
     { id: 'methodology', label: 'Methodology', value: proposal.methodology },
     { id: 'impact', label: 'Impact', value: proposal.impactStatement },
     { id: 'ethics', label: 'Ethical considerations', value: proposal.ethicalConsiderationsOverview },
-    { id: 'publications', label: 'Publication plans', value: proposal.publicationRelevance },
+    // Saved from the Files step's notes (#251), not publication plans.
+    { id: 'publications', label: 'Notes on supporting files', value: proposal.publicationRelevance },
   ].filter((s) => !isEmptyHtml(s.value) && !(uploaded && s.id === 'abstract'));
   const activeTab = sections.some((s) => s.id === tab) ? tab : sections[0]?.id;
 
