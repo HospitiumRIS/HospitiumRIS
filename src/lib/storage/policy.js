@@ -54,6 +54,19 @@ export const MODULE_POLICIES = {
     maxBytes: 10 * 1024 * 1024,
     extensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'heic'],
   },
+  MANUSCRIPT_DOCUMENT: {
+    // The Word file a manuscript was started from (#270), kept for download
+    visibility: 'PRIVATE',
+    maxBytes: 25 * 1024 * 1024,
+    extensions: ['docx'],
+  },
+  MANUSCRIPT_IMAGE: {
+    // Figures from an imported Word document (#270). PUBLIC = any signed-in user, so
+    // co-authors at other institutions see them in the shared manuscript.
+    visibility: 'PUBLIC',
+    maxBytes: 10 * 1024 * 1024,
+    extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+  },
   PROFILE_PHOTO: {
     // PUBLIC = readable by any signed-in user (colleagues, co-authors, admins)
     visibility: 'PUBLIC',

@@ -256,6 +256,8 @@ export async function GET(request) {
             pendingInvitations: pendingInvitationsList.length,
             authors: [creatorName, ...processedCollaborators.map(c => c.name)].join(', '),
             lastUpdated: manuscript.updatedAt?.toISOString() || new Date().toISOString(),
+            // Started from a Word document (#270)
+            importedFrom: manuscript.importSource ? { fileId: manuscript.importSource.fileId || null, fileName: manuscript.importSource.fileName || null, importedAt: manuscript.importSource.importedAt || null } : null,
             collaboratorCount: processedCollaborators.length,
             totalCollaborators: processedCollaborators.length,
             // Current user's role and permissions

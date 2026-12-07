@@ -130,6 +130,7 @@ import {
 } from '../../../../lib/manuscript-workflow';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { ManuscriptFromWordDialog, NewManuscriptChooser } from '../../../../components/Manuscripts/NewManuscriptFromWord';
 import { format } from 'date-fns';
 import { useTranslation } from 'react-i18next';
 
@@ -435,6 +436,9 @@ export default function CollaborativeWriting() {
   
   // Dialog states
   const [newManuscriptOpen, setNewManuscriptOpen] = useState(false);
+  // New manuscript: blank or from a Word document (#270).
+  const [newChooserOpen, setNewChooserOpen] = useState(false);
+  const [wordImportOpen, setWordImportOpen] = useState(false);
   const [teamManagementOpen, setTeamManagementOpen] = useState(false);
   const [selectedManuscript, setSelectedManuscript] = useState(null);
   
@@ -2052,7 +2056,7 @@ export default function CollaborativeWriting() {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
-                onClick={() => setNewManuscriptOpen(true)}
+                onClick={() => setNewChooserOpen(true)}
                 sx={{
                   backgroundColor: 'rgba(255, 255, 255, 0.2)',
                   color: 'white',
@@ -2596,7 +2600,7 @@ export default function CollaborativeWriting() {
           <Button
             variant="contained"
             startIcon={<AddIcon />}
-            onClick={() => setNewManuscriptOpen(true)}
+            onClick={() => setNewChooserOpen(true)}
             sx={{
               bgcolor: '#8b6cbc',
               color: 'white',
@@ -2987,6 +2991,13 @@ export default function CollaborativeWriting() {
                                     onClick: () => handleManageTeam(manuscript),
                                   },
                                 ] : []),
+                                // Started from a Word document (#270): the original file.
+                                ...(manuscript.importedFrom?.fileId ? [{
+                                  key: 'original',
+                                  label: 'Download original Word file',
+                                  icon: <DescriptionIcon fontSize="small" />,
+                                  onClick: () => window.open(`/api/files/${manuscript.importedFrom.fileId}?download=1`, '_blank'),
+                                }] : []),
                                 ...(manuscript.permissions?.canDelete ? [{
                                   key: 'delete',
                                   label: 'Delete',
@@ -3136,6 +3147,23 @@ export default function CollaborativeWriting() {
         </MuiMenuItem>
         </MenuList>
       </Popover>
+
+      {/* New manuscript: blank or from a Word document (#270) */}
+      <NewManuscriptChooser
+        open={newChooserOpen}
+        onClose={() => setNewChooserOpen(false)}
+        onBlank={() => { setNewChooserOpen(false); setNewManuscriptOpen(true); }}
+        onUpload={() => { setNewChooserOpen(false); setWordImportOpen(true); }}
+      />
+      <ManuscriptFromWordDialog
+        open={wordImportOpen}
+        types={PUBLICATION_TYPES}
+        onClose={() => setWordImportOpen(false)}
+        onCreated={(id) => {
+          setWordImportOpen(false);
+          router.push(`/researcher/publications/collaborate/edit/${id}`);
+        }}
+      />
 
       {/* New Manuscript Dialog */}
       <Dialog
