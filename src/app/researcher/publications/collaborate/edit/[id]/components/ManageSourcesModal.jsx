@@ -1,6 +1,8 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
+import { doiLink, shortAuthors, sourceDetails } from '@/utils/citationDisplay';
+import { formatReference, getStyle, referenceToText } from '@/utils/citationStyles';
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -54,7 +56,9 @@ const ManageSourcesModal = ({
   open, 
   onClose, 
   manuscriptId,
-  citationStyle = 'APA' 
+  citationStyle = 'APA',
+  // Called after a source is removed, so the editor can take it out of the text
+  onRemoved,
 }) => {
   const { t } = useTranslation();
   const [searchTerm, setSearchTerm] = useState('');
@@ -170,32 +174,8 @@ const ManageSourcesModal = ({
     }
   };
 
-  const formatCitation = (citation) => {
-    switch (citationStyle) {
-      case 'APA':
-        if (citation.type === 'journal') {
-          const authorText = citation.authors?.length > 0 
-            ? citation.authors.length === 1 
-              ? citation.authors[0]
-              : `${citation.authors[0]} et al.`
-            : 'Unknown Author';
-          return `${authorText} (${citation.year}). ${citation.title}. ${citation.journal}.`;
-        }
-        break;
-      case 'MLA':
-        if (citation.authors?.length > 0) {
-          return `${citation.authors[0]}. "${citation.title}." ${citation.journal}, ${citation.year}.`;
-        }
-        break;
-      case 'Chicago':
-        if (citation.authors?.length > 0) {
-          return `${citation.authors[0]}. "${citation.title}." ${citation.journal} (${citation.year}).`;
-        }
-        break;
-      default:
-        return citation.title;
-    }
-  };
+  // The full reference in the manuscript's style, as plain text
+  const formatCitation = (citation) => referenceToText(formatReference(citation, citationStyle));
 
   const handleRemoveCitation = async (citationId) => {
     try {
@@ -208,6 +188,8 @@ const ManageSourcesModal = ({
       if (result.success) {
         setCitations(prev => prev.filter(c => c.id !== citationId));
         setTotalCount(prev => prev - 1);
+        // Take its citations out of the text too
+        onRemoved?.(citationId);
       } else {
         setError(result.error || 'Failed to remove citation');
       }
@@ -394,7 +376,7 @@ const ManageSourcesModal = ({
                   }
                 }}
               >
-                t('common.filter')
+                {t('common.filter', 'Filter')}
 </Button>
               
               <Button
@@ -516,9 +498,9 @@ const ManageSourcesModal = ({
                                 mb: 0.25
                               }}
                             >
-                              {citation.authors?.join(', ')}
+                              <span title={citation.authors?.length > 6 ? citation.authors.join(', ') : undefined}>{shortAuthors(citation.authors)}</span>
                             </Typography>
-                            {citation.journal && (
+                            {sourceDetails(citation) && (
                               <Typography 
                                 variant="caption" 
                                 sx={{ 
@@ -529,7 +511,8 @@ const ManageSourcesModal = ({
                                   mt: 0.25
                                 }}
                               >
-                                {citation.journal}
+                                {sourceDetails(citation)}
+                                {citation.doi ? <span style={{ fontStyle: 'normal', color: '#64748b' }}> · doi:{citation.doi}</span> : null}
                               </Typography>
                             )}
                           </Box>
@@ -579,7 +562,7 @@ const ManageSourcesModal = ({
                         </TableCell>
                         <TableCell sx={{ py: 2.5 }}>
                           <Box sx={{ display: 'flex', gap: 0.75 }}>
-                            <Tooltip title="Copy formatted citation">
+                            <Tooltip title={`Copy reference (${getStyle(citationStyle).label})`}>
                               <IconButton 
                                 size="small"
                                 onClick={() => handleCopyFormattedCitation(citation)}
@@ -594,11 +577,11 @@ const ManageSourcesModal = ({
                                 <CopyIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
-                            {citation.url && (
-                              <Tooltip title="Open publication">
+                            {doiLink(citation) && (
+                              <Tooltip title={citation.doi ? 'Open DOI' : 'Open publication'}>
                                 <IconButton 
                                   size="small"
-                                  onClick={() => window.open(citation.url, '_blank')}
+                                  onClick={() => window.open(doiLink(citation), '_blank', 'noopener,noreferrer')}
                                   sx={{ 
                                     color: '#64748b',
                                     '&:hover': { 
@@ -680,7 +663,7 @@ const ManageSourcesModal = ({
                 }
               }}
             >
-              t('common.close')
+              {t('common.close', 'Close')}
 </Button>
           </Box>
         </Box>

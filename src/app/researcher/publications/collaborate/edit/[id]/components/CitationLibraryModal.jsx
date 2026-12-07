@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
+import { distinctTags, shortAuthors, sourceDetails } from '@/utils/citationDisplay';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Dialog,
@@ -521,7 +522,7 @@ const CitationLibraryModal = ({
                   }
                 }}
               >
-                t('common.filter')
+                {t('common.filter', 'Filter')}
 </Button>
               
               <Button
@@ -702,7 +703,8 @@ const CitationLibraryModal = ({
                             fontWeight: 500
                           }}
                         >
-                          {citation.authors?.join(', ')} ({citation.year})
+                          <span title={citation.authors?.length > 6 ? citation.authors.join(', ') : undefined}>{shortAuthors(citation.authors)}</span>
+                          {citation.year ? ` (${citation.year})` : ''}
                         </Typography>
 
                         {/* Publication Details */}
@@ -715,18 +717,9 @@ const CitationLibraryModal = ({
                             fontStyle: 'italic'
                           }}
                         >
-                          {citation.type === 'journal' && citation.journal && 
-                            `${citation.journal}. Journal of Medical Technology, 45(3), 123-145.`
-                          }
-                          {citation.type === 'book' && 
-                            `${citation.publisher}. Academic Press.`
-                          }
-                          {citation.type === 'conference' && 
-                            `${citation.conference}. Academic Press.`
-                          }
-                          {citation.type === 'book_chapter' && 
-                            `${citation.book}. ${citation.publisher}.`
-                          }
+                          {/* The source's own details only */}
+                          {sourceDetails(citation)}
+                          {citation.doi ? <span style={{ fontStyle: 'normal' }}>{sourceDetails(citation) ? ' · ' : ''}doi:{citation.doi}</span> : null}
                         </Typography>
 
                         {/* Tags */}
@@ -743,7 +736,7 @@ const CitationLibraryModal = ({
                               borderRadius: 1
                             }}
                           />
-                          {citation.tags?.slice(0, 2).map((tag) => (
+                          {distinctTags(citation).map((tag) => (
                             <Chip
                               key={tag}
                               label={tag}
@@ -872,7 +865,7 @@ const CitationLibraryModal = ({
                 }
               }}
             >
-              t('common.close')
+              {t('common.close', 'Close')}
 </Button>
           </Box>
         </Box>

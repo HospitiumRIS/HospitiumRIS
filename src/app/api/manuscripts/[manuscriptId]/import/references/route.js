@@ -222,6 +222,7 @@ export async function POST(request, { params }) {
     data: {
       content: newContent,
       lastSaved: new Date(),
+      citationStyle: EDITOR_STYLE[found.style] || 'APA',
       importSource: { ...source, citationStyle: EDITOR_STYLE[found.style] || 'APA', referencesImport: summary },
     },
   });

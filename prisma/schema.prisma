@@ -752,6 +752,7 @@ model Manuscript {
   content   String? @db.Text // Store the manuscript content (HTML/JSON from TipTap)
   importSource Json? // Started from a Word document (#270): { fileId, fileName, sizeBytes, importedAt, report }
   wordCount Int?    @default(0) // Cache word count for performance
+  citationStyle String? // In-text citation and reference list style (src/utils/citationStyles.js ids); null = APA
 
   // Creation Info
   createdBy     String // User ID of creator
