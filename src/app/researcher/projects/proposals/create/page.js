@@ -36,6 +36,8 @@ import {
   Switch,
   RadioGroup,
   Radio,
+  Tabs,
+  Tab,
   Accordion,
   AccordionSummary,
   AccordionDetails,
@@ -93,6 +95,7 @@ import { validateAnswers } from '../../../../../lib/proposal-questions';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
 import { RevisionResponsePanel, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
 import { missingResponses } from '../../../../../lib/proposal-versions';
+import { ethicsGate } from '../../../../../lib/ethics-gate';
 import { STEPS_WITH_REQUIREMENTS, completionPercent, missingByStep, missingRequirements } from '../../../../../lib/proposal-requirements';
 
 const RESEARCH_FIELDS = [
@@ -202,6 +205,20 @@ const steps = [
 
 const PURPLE = '#8b6cbc';
 
+// Ethics position (#247), same values as the upload page; the ethics gate (#232) reads them.
+const ETHICS_CHOICES = [
+  { value: 'link', label: 'Approved or applied', hint: 'Link the Hospitium ethics application, or upload an approval certificate.' },
+  { value: 'pending', label: 'Not applied yet', hint: 'Submit now and link the approval later.' },
+  { value: 'none', label: 'Not required', hint: 'No participants, samples or personal data. Say why.' },
+];
+const ETHICS_LOOK_COLORS = {
+  ok: { bg: '#dcfce7', fg: '#166534' },
+  warn: { bg: '#fef3c7', fg: '#92400e' },
+  bad: { bg: '#fee2e2', fg: '#991b1b' },
+  none: { bg: '#f1f5f9', fg: '#475569' },
+};
+const ethicsChoiceOf = (p) => (p?.linkedEthicsApplicationId ? 'link' : p?.ethicsApprovalStatus === 'Not Required' ? 'none' : p?.ethicsApprovalStatus === 'Pending' ? 'pending' : '');
+
 // Review summary rows that stand for required fields (#246).
 const SUMMARY_REQUIREMENT_KEYS = {
   Title: ['title'],
@@ -213,6 +230,7 @@ const SUMMARY_REQUIREMENT_KEYS = {
   Methods: ['methodology'],
   Abstract: ['abstract'],
   'Funding source': ['fundingSource'],
+  'Ethics position': ['ethics', 'ethicsExemptionReason'],
 };
 const fieldFocusSx = {
   '& .MuiOutlinedInput-root:hover fieldset': { borderColor: PURPLE },
@@ -289,11 +307,13 @@ const buildProposalSubmitData = (formData, user, status) => {
     ethicalConsiderationsOverview: formData.ethicalConsiderationsOverview,
     consentProcedures: formData.consentProcedures,
     dataSecurityMeasures: formData.dataSecurityMeasures,
-    ethicsApprovalStatus: formData.ethicsApprovalStatus,
+    ethicsApprovalStatus: formData.ethicsChoice === 'none' ? 'Not Required' : formData.ethicsChoice === 'pending' ? 'Pending' : formData.ethicsApprovalStatus,
     ethicsApprovalReference: formData.ethicsApprovalReference,
     ethicsCommittee: formData.ethicsCommittee,
     approvalDate: formData.approvalDate,
-    linkedEthicsApplicationId: formData.linkedEthicsApplicationId || null,
+    linkedEthicsApplicationId: formData.ethicsChoice === 'link' || !formData.ethicsChoice ? formData.linkedEthicsApplicationId || null : null,
+    ethicsChoice: formData.ethicsChoice || '',
+    ethicsExemptionReason: formData.ethicsChoice === 'none' ? (formData.ethicsExemptionReason || '').trim() : null,
     selectedPublications: formData.selectedPublications,
     publicationRelevance: formData.publicationRelevance,
     linkedCollaborativeProposals: formData.linkedCollaborativeProposals,
@@ -334,7 +354,7 @@ const STEP_META = [
   { label: 'Research', title: 'Research details', hint: 'Areas, objectives, abstract, and methods' },
   { label: 'Management', title: 'Project Management', hint: 'Milestones, deliverables, and outputs' },
   { label: 'Funding', title: 'Funding and budget', hint: 'Source, currency, and proposed budget' },
-  { label: 'Ethics', title: 'Ethical considerations', hint: 'Link an application or upload a certificate' },
+  { label: 'Ethics', title: 'Ethical considerations', hint: 'Ethics approval and data management plan' },
   { label: 'Files', title: 'Supporting files', hint: 'Upload documents and note their relevance' },
   { label: 'Review', title: 'Proposal summary', hint: 'Check details, then submit' },
 ];
@@ -403,6 +423,9 @@ const CreateProposalPage = () => {
   
   // Ethics application linking
   const [ethicsLinkOption, setEthicsLinkOption] = useState('existing');
+  const [ethicsTab, setEthicsTab] = useState(0);
+  // The linked ethics application as it is now (#257): status, expiry, conditions.
+  const [linkedEthics, setLinkedEthics] = useState(null);
   const [existingEthicsApplications, setExistingEthicsApplications] = useState([]);
   const [selectedEthicsApplication, setSelectedEthicsApplication] = useState(null);
   const [loadingEthicsApps, setLoadingEthicsApps] = useState(false);
@@ -482,6 +505,7 @@ const CreateProposalPage = () => {
       
       if (data.success) {
         const proposal = data.proposal;
+        setLinkedEthics(proposal.ethicsLinks?.[0]?.ethicsApplication || null);
         // Uploaded proposals (#229) are edited on the upload page.
         if (proposal?.submissionRoute === 'UPLOAD') {
           router.replace(`/researcher/projects/proposals/upload?id=${proposal.id}`);
@@ -558,6 +582,8 @@ const CreateProposalPage = () => {
           dataSecurityMeasures: proposal.dataSecurityMeasures || '',
           linkedEthicsApplicationId: proposal.linkedEthicsApplicationId || null,
           linkedEthicsDocuments: proposal.linkedEthicsDocuments || [],
+          ethicsChoice: ethicsChoiceOf(proposal),
+          ethicsExemptionReason: proposal.ethicsExemptionReason || '',
           ethicsDocuments: [],
           dataManagementPlan: [],
           
@@ -650,6 +676,8 @@ const CreateProposalPage = () => {
     approvalDate: '',
     dataSecurityMeasures: '',
     linkedEthicsApplicationId: null,
+    ethicsChoice: '',
+    ethicsExemptionReason: '',
     linkedEthicsDocuments: [],
     ethicsDocuments: [],
     dataManagementPlan: [],
@@ -763,8 +791,10 @@ const CreateProposalPage = () => {
         // Convert document metadata to file references
         const ethicsDocuments = fullApplication.documents || [];
         
+        setLinkedEthics(fullApplication);
         setFormData(prev => ({
           ...prev,
+          ethicsChoice: 'link',
           linkedEthicsApplicationId: fullApplication.id,
           ethicsApprovalStatus: fullApplication.status === 'APPROVED' ? 'Approved' : 'Submitted',
           ethicsApprovalReference: fullApplication.referenceNumber || '',
@@ -788,8 +818,10 @@ const CreateProposalPage = () => {
     } catch (error) {
       console.error('Error fetching ethics application details:', error);
       // Still populate basic fields even if detailed fetch fails
+      setLinkedEthics(application);
       setFormData(prev => ({
         ...prev,
+        ethicsChoice: 'link',
         linkedEthicsApplicationId: application.id,
         ethicsApprovalStatus: application.status === 'APPROVED' ? 'Approved' : 'Submitted',
         ethicsApprovalReference: application.referenceNumber || '',
@@ -804,8 +836,19 @@ const CreateProposalPage = () => {
     }
   };
 
+  // Ethics position (#247). Choosing "not applied yet" or "not required" drops a link.
+  const handleEthicsChoice = (choice) => {
+    if (choice !== 'link' && formData.linkedEthicsApplicationId) handleUnlinkEthicsApplication();
+    setFormData((prev) => ({
+      ...prev,
+      ethicsChoice: choice,
+      ethicsApprovalStatus: choice === 'none' ? 'Not Required' : choice === 'pending' ? 'Pending' : prev.ethicsApprovalStatus,
+    }));
+  };
+
   const handleUnlinkEthicsApplication = () => {
     setSelectedEthicsApplication(null);
+    setLinkedEthics(null);
     setFormData((prev) => ({
       ...prev,
       linkedEthicsApplicationId: null,
@@ -1573,11 +1616,24 @@ const CreateProposalPage = () => {
     methodology: formData.methodology,
     abstract: formData.abstract,
     fundingSource: formData.fundingSource,
+    ethicsChoice: formData.ethicsChoice,
+    linkedEthicsApplicationId: formData.ethicsChoice === 'link' ? formData.linkedEthicsApplicationId : null,
+    ethicsApprovalStatus: formData.ethicsChoice === 'none' ? 'Not Required' : formData.ethicsChoice === 'pending' ? 'Pending' : formData.ethicsChoice === 'link' ? formData.ethicsApprovalStatus : '',
+    ethicsExemptionReason: formData.ethicsExemptionReason,
   };
   const missingFields = missingRequirements(requirementInput);
   const missingPerStep = missingByStep(requirementInput);
   const percentComplete = completionPercent(requirementInput);
   const missingKeys = new Set(missingFields.map((m) => m.key));
+  // Ethics tab status (#248) and the linked record's live state (#257).
+  const linkedEthicsGate = linkedEthics && formData.linkedEthicsApplicationId ? ethicsGate(linkedEthics, {}) : null;
+  const ethicsTabStatus = formData.ethicsChoice === 'link'
+    ? (linkedEthicsGate
+      ? { label: linkedEthicsGate.code === 'OK' ? 'Approved' : linkedEthicsGate.code === 'EXPIRING' ? 'Expiring' : linkedEthicsGate.code === 'EXPIRED' ? 'Expired' : linkedEthicsGate.code === 'CONDITIONS' ? 'Conditions open' : 'Pending', bg: ETHICS_LOOK_COLORS[linkedEthicsGate.look].bg, color: ETHICS_LOOK_COLORS[linkedEthicsGate.look].fg }
+      : { label: 'Not linked', bg: '#fef3c7', color: '#92400e' })
+    : formData.ethicsChoice === 'pending' ? { label: 'Not applied yet', bg: '#fef3c7', color: '#92400e' }
+      : formData.ethicsChoice === 'none' ? { label: 'Not required', bg: '#f1f5f9', color: '#475569' }
+        : { label: 'Choose', bg: '#fef3c7', color: '#92400e' };
   useEffect(() => {
     setVisitedSteps((prev) => (prev.has(activeStep) ? prev : new Set([...prev, activeStep])));
   }, [activeStep]);
@@ -2028,7 +2084,7 @@ const CreateProposalPage = () => {
                   Project Timeline
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Optional start and end dates for the project.
+                  Required. When the project starts and ends; the end must be after the start.
                 </Typography>
               </Box>
 
@@ -2688,11 +2744,30 @@ const CreateProposalPage = () => {
       case 4: // Ethical Considerations & Data Management
         return (
           <Box>
-            <StepIntro index={5} title="Ethical considerations" hint="Link an application or upload a certificate" />
+            <StepIntro index={5} title="Ethical considerations" hint="Ethics approval and data management plan" />
+
+            {/* Two tabs (#248): ethics approval and the data management plan. */}
+            <Tabs
+              value={ethicsTab}
+              onChange={(_, v) => setEthicsTab(v)}
+              sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider', '& .MuiTab-root': { textTransform: 'none', fontWeight: 700, minHeight: 44 }, '& .Mui-selected': { color: `${PURPLE} !important` }, '& .MuiTabs-indicator': { bgcolor: PURPLE } }}
+            >
+              <Tab
+                iconPosition="end"
+                label="Ethics approval"
+                icon={<Chip size="small" label={ethicsTabStatus.label} sx={{ height: 20, fontWeight: 700, ml: 0.5, bgcolor: ethicsTabStatus.bg, color: ethicsTabStatus.color }} />}
+              />
+              <Tab
+                iconPosition="end"
+                label="Data management plan"
+                icon={<Chip size="small" label={formData.dataManagementPlan.length ? `${formData.dataManagementPlan.length} file${formData.dataManagementPlan.length === 1 ? '' : 's'}` : 'None'} sx={{ height: 20, fontWeight: 700, ml: 0.5, bgcolor: formData.dataManagementPlan.length ? '#dcfce7' : '#f1f5f9', color: formData.dataManagementPlan.length ? '#166534' : '#64748b' }} />}
+              />
+            </Tabs>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             
             {/* Ethics approval */}
+            {ethicsTab === 0 ? (
             <Paper sx={sectionCardSx}>
               <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
                 <Box>
@@ -2703,6 +2778,7 @@ const CreateProposalPage = () => {
                     Link an existing application or certificate, or upload a clearance certificate. Uploaded certificates are added to Ethics Applications.
                   </Typography>
                 </Box>
+                {formData.ethicsChoice === 'link' ? (
                 <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                   <Button
                     variant="outlined"
@@ -2723,7 +2799,47 @@ const CreateProposalPage = () => {
                     Upload certificate
                   </Button>
                 </Stack>
+                ) : null}
               </Stack>
+
+              {/* What is the ethics position (#247)? The ethics gate (#232) reads this. */}
+              <RadioGroup
+                value={formData.ethicsChoice || ''}
+                onChange={(e) => handleEthicsChoice(e.target.value)}
+                sx={{ mb: 1.5, gap: 0.5 }}
+              >
+                {ETHICS_CHOICES.map((c) => (
+                  <FormControlLabel
+                    key={c.value}
+                    value={c.value}
+                    control={<Radio size="small" sx={{ '&.Mui-checked': { color: PURPLE } }} />}
+                    label={<Box><Typography variant="body2" sx={{ fontWeight: 700, color: '#1e293b' }}>{c.label}</Typography><Typography variant="caption" color="text.secondary">{c.hint}</Typography></Box>}
+                    sx={{ alignItems: 'flex-start', m: 0, px: 1.25, py: 0.75, borderRadius: 1.5, border: '1px solid', borderColor: formData.ethicsChoice === c.value ? PURPLE : 'divider', bgcolor: formData.ethicsChoice === c.value ? alpha(PURPLE, 0.05) : 'white', '& .MuiRadio-root': { mt: -0.25 } }}
+                  />
+                ))}
+              </RadioGroup>
+
+              {formData.ethicsChoice === 'pending' ? (
+                <Alert severity="info" sx={{ mb: 1.5, borderRadius: 1.5 }}>
+                  You can submit the proposal now. The research office will see that ethics approval is still to come; link the approval here once you have it.
+                </Alert>
+              ) : null}
+
+              {formData.ethicsChoice === 'none' ? (
+                <TextField
+                  fullWidth
+                  multiline
+                  minRows={2}
+                  label="Why is ethics review not needed? *"
+                  placeholder="e.g. desk review of published, anonymised data; no participants or personal data"
+                  value={formData.ethicsExemptionReason || ''}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, ethicsExemptionReason: e.target.value }))}
+                  helperText="The research office sees this reason and may ask for an ethics review anyway."
+                  sx={{ mb: 1.5, ...fieldFocusSx }}
+                />
+              ) : null}
+
+              {formData.ethicsChoice === 'link' ? (<>
               
               {selectedEthicsApplication || formData.linkedEthicsApplicationId ? (
                 <Paper variant="outlined" sx={{ p: 1.75, borderColor: 'divider', boxShadow: 'none', mb: 1.5 }}>
@@ -2732,14 +2848,27 @@ const CreateProposalPage = () => {
                       <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1e293b' }}>
                         {selectedEthicsApplication?.title || 'Linked ethics record'}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                        {[
-                          formData.ethicsApprovalReference ? `Ref ${formData.ethicsApprovalReference}` : null,
-                          formData.ethicsCommittee,
-                          formData.ethicsApprovalStatus,
-                          formData.approvalDate ? formatProposalDate(formData.approvalDate) : null,
-                        ].filter(Boolean).join(' · ') || 'Linked from Hospitium'}
-                      </Typography>
+                      {/* Live values from the ethics record (#257), not a copy made when it was linked. */}
+                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
+                        {linkedEthicsGate ? (
+                          <Chip size="small" label={linkedEthicsGate.label} sx={{ height: 22, fontWeight: 700, bgcolor: ETHICS_LOOK_COLORS[linkedEthicsGate.look]?.bg, color: ETHICS_LOOK_COLORS[linkedEthicsGate.look]?.fg }} />
+                        ) : null}
+                        <Typography variant="caption" color="text.secondary">
+                          {[
+                            (linkedEthics?.referenceNumber || formData.ethicsApprovalReference) ? `Ref ${linkedEthics?.referenceNumber || formData.ethicsApprovalReference}` : null,
+                            linkedEthics?.committeeName || null,
+                            linkedEthicsGate?.message || null,
+                          ].filter(Boolean).join(' · ') || 'Linked from Hospitium'}
+                        </Typography>
+                      </Stack>
+                      <Button
+                        size="small"
+                        href={`/researcher/ethics/applications/view/${formData.linkedEthicsApplicationId}`}
+                        target="_blank"
+                        sx={{ mt: 0.5, px: 0, textTransform: 'none', fontWeight: 700, color: PURPLE }}
+                      >
+                        Open ethics record
+                      </Button>
                     </Box>
                     <Button size="small" onClick={handleUnlinkEthicsApplication} sx={{ textTransform: 'none', fontWeight: 700, color: '#b91c1c' }}>
                       Unlink
@@ -2832,9 +2961,12 @@ const CreateProposalPage = () => {
                   ))}
                 </Stack>
               ) : null}
+              </>) : null}
             </Paper>
+            ) : null}
             
             {/* Data Management Plan Upload */}
+            {ethicsTab === 1 ? (
             <Paper sx={sectionCardSx}>
               <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
                 <Box>
@@ -2897,6 +3029,7 @@ const CreateProposalPage = () => {
                 </Stack>
               )}
             </Paper>
+            ) : null}
 
             </Box>
           </Box>
@@ -3075,9 +3208,14 @@ const CreateProposalPage = () => {
                 step: 4,
                 title: 'Ethical considerations',
                 rows: [
-                  ['Linked record', selectedEthicsApplication?.title || (formData.linkedEthicsApplicationId ? 'Linked ethics record' : '')],
-                  ['Reference', formData.ethicsApprovalReference],
-                  ['Committee', formData.ethicsCommittee],
+                  ['Ethics position', formData.ethicsChoice === 'none'
+                    ? `Not required: ${formData.ethicsExemptionReason || ''}`.replace(/: $/, '')
+                    : formData.ethicsChoice === 'pending' ? 'Not applied yet'
+                      : formData.ethicsChoice === 'link' && formData.linkedEthicsApplicationId
+                        ? [linkedEthicsGate?.label, linkedEthicsGate?.expiry ? `valid until ${formatProposalDate(linkedEthicsGate.expiry)}` : null].filter(Boolean).join(' · ') || 'Linked'
+                        : ''],
+                  ['Linked record', formData.linkedEthicsApplicationId ? (linkedEthics?.title || selectedEthicsApplication?.title || 'Linked ethics record') : ''],
+                  ['Reference', linkedEthics?.referenceNumber || formData.ethicsApprovalReference],
                   ['Certificates', (formData.ethicsDocuments.length + (formData.linkedEthicsDocuments?.length || 0)) ? `${formData.ethicsDocuments.length + (formData.linkedEthicsDocuments?.length || 0)} file(s)` : 'None'],
                   ['Data management plan', formData.dataManagementPlan.length ? `${formData.dataManagementPlan.length} file(s)` : 'None'],
                 ],

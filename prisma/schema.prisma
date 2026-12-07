@@ -1189,6 +1189,7 @@ model Proposal {
   consentProcedures             String?
   dataSecurityMeasures          String?
   ethicsApprovalStatus          String?
+  ethicsExemptionReason   String?   @db.Text // Why ethics review is not required (#247)
   ethicsApprovalReference       String?
   ethicsCommittee               String?
   approvalDate                  DateTime?

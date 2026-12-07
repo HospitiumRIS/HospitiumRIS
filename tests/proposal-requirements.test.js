@@ -6,6 +6,7 @@ import {
   completionPercent,
   missingByStep,
   missingRequirements,
+  ethicsStatus,
   plainText,
   submissionError,
   wordCount,
@@ -22,6 +23,7 @@ const COMPLETE = {
   methodology: '<p>Stepped-wedge cluster RCT</p>',
   abstract: '<p>Many newborn babies…</p>',
   fundingSource: 'Other',
+  ethicsApprovalStatus: 'Approved', // written when an application is linked
 };
 
 describe('required fields before submit (#246)', () => {
@@ -38,7 +40,7 @@ describe('required fields before submit (#246)', () => {
     const err = submissionError(toto);
     assert.match(err.error, /Missing: at least one research area, research objectives, research methods, abstract/);
     assert.deepEqual(Object.keys(missingByStep(toto)), ['1']);
-    assert.equal(completionPercent(toto), 60);
+    assert.equal(completionPercent(toto), 64);
   });
 
   it('checks the timeline and the PI placeholder', () => {
@@ -49,8 +51,20 @@ describe('required fields before submit (#246)', () => {
   });
 
   it('an empty proposal misses everything, 0%', () => {
-    assert.equal(missingRequirements({}).length, PROPOSAL_REQUIREMENTS.length);
+    assert.equal(missingRequirements({}).length, PROPOSAL_REQUIREMENTS.length - 1); // the reason only applies to "not required"
     assert.equal(completionPercent({}), 0);
+  });
+
+  it('ethics: linked, not applied yet, or not required with a reason (#247)', () => {
+    const base = { ...COMPLETE, ethicsApprovalStatus: '' };
+    assert.deepEqual(missingRequirements(base).map((m) => m.key), ['ethics']);
+    assert.deepEqual(missingRequirements({ ...base, linkedEthicsApplicationId: 'eth1' }), []);
+    assert.deepEqual(missingRequirements({ ...base, ethicsApprovalStatus: 'Pending' }), []);
+    assert.deepEqual(missingRequirements({ ...base, ethicsApprovalStatus: 'Not Required' }).map((m) => m.key), ['ethicsExemptionReason']);
+    assert.deepEqual(missingRequirements({ ...base, ethicsApprovalStatus: 'Not Required', ethicsExemptionReason: 'Desk review of published data' }), []);
+    // The form chose "link" but has not linked anything yet.
+    assert.deepEqual(missingRequirements({ ...base, ethicsChoice: 'link' }).map((m) => m.key), ['ethics']);
+    assert.equal(ethicsStatus({ ethicsApprovalStatus: 'Submitted' }), 'LINKED');
   });
 
   it('rich text is read as plain text', () => {
