@@ -1102,7 +1102,7 @@ export default function ProposalDetailView({
           <SectionTitle>Supporting files</SectionTitle>
           {proposal.publicationRelevance ? (
             <Box sx={{ mb: 2 }}>
-              <FieldLabel>Relevance</FieldLabel>
+              <FieldLabel>Notes on these files</FieldLabel>
               <Typography variant="body2" sx={{ color: '#334155', whiteSpace: 'pre-wrap' }}>
                 {proposal.publicationRelevance}
               </Typography>

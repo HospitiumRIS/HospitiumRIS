@@ -59,7 +59,7 @@ export const PROPOSAL_VERSION_FIELDS = [
   { key: 'ethicsExemptionReason', label: 'Why ethics review is not required', type: 'text' },
   { key: 'ethicsDocuments', label: 'Ethics documents', type: 'files' },
   { key: 'dataManagementPlan', label: 'Data management plan', type: 'files' },
-  { key: 'publicationRelevance', label: 'Related publications', type: 'text' },
+  { key: 'publicationRelevance', label: 'Notes on supporting files', type: 'text' },
   { key: 'impactStatement', label: 'Impact statement', type: 'text' },
   { key: 'disseminationPlan', label: 'Dissemination plan', type: 'text' },
   { key: 'proposalDocument', label: 'Proposal document', type: 'doc' },

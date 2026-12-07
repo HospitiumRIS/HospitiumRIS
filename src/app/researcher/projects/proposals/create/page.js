@@ -3101,7 +3101,7 @@ const CreateProposalPage = () => {
                 fullWidth
                 multiline
                 minRows={2}
-                label="Relevance"
+                label="Notes on these files"
                 value={formData.publicationRelevance}
                 onChange={(e) => handleInputChange('publicationRelevance', e.target.value)}
                 placeholder="How do these supporting documents relate to this proposal?"
@@ -3249,7 +3249,7 @@ const CreateProposalPage = () => {
                 title: 'Supporting files',
                 rows: [
                   ['Supporting documents', formData.otherRelatedFiles.length ? `${formData.otherRelatedFiles.length} uploaded` : 'None'],
-                  ['Relevance', truncateText(formData.publicationRelevance, 140)],
+                  ['Notes on these files', truncateText(formData.publicationRelevance, 140)],
                 ],
               },
               // The institution's questions and the answers given (#250).
