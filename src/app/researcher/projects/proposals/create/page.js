@@ -407,6 +407,7 @@ const CreateProposalPage = () => {
   const skipLeaveSaveRef = useRef(false);
   const persistInFlightRef = useRef(null);
   const flushDraftSaveRef = useRef(async () => null);
+  const [proposalNotFound, setProposalNotFound] = useState(false);
 
   // Revision versions (#239): what the office asked for, and the researcher's answers.
   const revision = useProposalVersions(proposalId);
@@ -452,6 +453,11 @@ const CreateProposalPage = () => {
       setLoading(true);
       const response = await fetch(`/api/proposals/${id}`);
       
+      // Not yours, or gone (#245): say so instead of showing an empty form.
+      if (response.status === 403 || response.status === 404) {
+        setProposalNotFound(true);
+        return;
+      }
       if (!response.ok) {
         throw new Error('Failed to load proposal');
       }
@@ -3199,6 +3205,22 @@ const CreateProposalPage = () => {
         return false;
     }
   };
+
+  if (proposalNotFound) {
+    return (
+      <Box sx={{ bgcolor: '#f8fafc', minHeight: '100vh' }}>
+        <PageHeader title="Proposal not found" description="It may have been deleted, or it belongs to someone else." icon={<DescriptionIcon sx={{ fontSize: 28 }} />} breadcrumbs={[{ label: 'Researcher Portal', path: '/researcher' }, { label: 'Research Proposals', path: '/researcher/projects/proposals/list' }]} />
+        <Container maxWidth="sm" sx={{ py: 6 }}>
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            This proposal can&apos;t be opened. Check the link, or open it from your list of proposals.
+          </Alert>
+          <Button sx={{ mt: 2, textTransform: 'none', fontWeight: 700, color: PURPLE }} onClick={() => router.push('/researcher/projects/proposals/list')}>
+            Back to my proposals
+          </Button>
+        </Container>
+      </Box>
+    );
+  }
 
   return (
     <>

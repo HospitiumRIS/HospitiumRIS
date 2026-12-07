@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import SessionExpiredDialog from './SessionExpiredDialog';
 import { dashboardRouteFor } from '@/lib/account-types';
 
 const AuthContext = createContext(null);
@@ -193,6 +194,12 @@ export const AuthProvider = ({ children }) => {
   return (
     <AuthContext.Provider value={value}>
       {children}
+      {/* Session ended while a page was open (#245): sign in again without losing the page. */}
+      <SessionExpiredDialog
+        active={isClient && isAuthenticated}
+        onRestored={() => { validateSession(); }}
+        onSignOut={(signInUrl) => { clearAuthData(true); window.location.href = signInUrl; }}
+      />
     </AuthContext.Provider>
   );
 };

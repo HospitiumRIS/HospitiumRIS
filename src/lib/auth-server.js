@@ -17,32 +17,27 @@ export async function getSessionToken() {
  */
 export async function getAuthenticatedUser(request) {
   try {
-    const token = await getSessionToken();
-    if (!token) {
-      return null;
-    }
-
-    const found = await findSession(token);
-    if (!found) {
-      return null;
-    }
-    const { user } = found;
-
-    // Check if user is still active
-    if (user.status !== 'ACTIVE' || !user.emailVerified) {
-      return null;
-    }
-
-    // Maintenance mode: only global admins keep access.
-    if (await isBlockedByMaintenance(user)) {
-      return null;
-    }
-
-    return user;
+    return await userFromSessionToken(await getSessionToken());
   } catch (error) {
     console.error('Authentication error:', error);
     return null;
   }
+}
+
+/**
+ * The signed-in user for a session cookie value, or null: no such session, expired
+ * or idle, account not active or not verified, or blocked by maintenance mode.
+ * Shared by API routes (via getAuthenticatedUser) and the page gate in src/proxy.js.
+ */
+export async function userFromSessionToken(token) {
+  if (!token) return null;
+  const found = await findSession(token);
+  if (!found) return null;
+  const { user } = found;
+  if (user.status !== 'ACTIVE' || !user.emailVerified) return null;
+  // Maintenance mode: only global admins keep access.
+  if (await isBlockedByMaintenance(user)) return null;
+  return user;
 }
 
 /**
