@@ -825,7 +825,7 @@ export default function ManuscriptEditor() {
     // If no citations remain, remove the References section entirely
     if (citations.length === 0) {
       const currentContent = editor.getHTML();
-      const referencesRegex = /<h[1-3][^>]*>References<\/h[1-3]>[\s\S]*$/i;
+      const referencesRegex = /<h([1-3])[^>]*>References<\/h\1>[\s\S]*?(?=<h[1-6][\s>]|$)/i;
       if (referencesRegex.test(currentContent)) {
         const { from, to } = editor.state.selection;
         const newContent = currentContent.replace(referencesRegex, '');
@@ -840,8 +840,10 @@ export default function ManuscriptEditor() {
       return;
     }
     
-    // Sort citations alphabetically by first author's last name
-    const sortedCitations = [...citations].sort((a, b) => {
+    // Numbered styles keep the order of first citation in the text; the others are
+    // alphabetical by first author's last name.
+    const numberedStyle = ['Vancouver', 'IEEE', 'AMA'].includes(citationStyle);
+    const sortedCitations = numberedStyle ? [...citations] : [...citations].sort((a, b) => {
       // Ensure authors is an array and convert to string if needed
       const getAuthorString = (citation) => {
         if (!citation.authors || citation.authors.length === 0) return '';
@@ -881,7 +883,7 @@ export default function ManuscriptEditor() {
     const currentContent = editor.getHTML();
     
     // Check if References section already exists
-    const referencesRegex = /<h[1-3][^>]*>References<\/h[1-3]>[\s\S]*$/i;
+    const referencesRegex = /<h([1-3])[^>]*>References<\/h\1>[\s\S]*?(?=<h[1-6][\s>]|$)/i;
     
     // Build the references section HTML with numbering
     let referencesHTML = '<h2>References</h2>';
@@ -1192,6 +1194,10 @@ export default function ManuscriptEditor() {
         if (data.success) {
           const manuscriptData = data.data;
           setManuscript(manuscriptData);
+          // A Word import picks the citation style that matches the document (#271)
+          if (manuscriptData.importSource?.citationStyle) {
+            setCitationStyle(manuscriptData.importSource.citationStyle);
+          }
           
           // Set user permissions from API response
           if (manuscriptData.userPermissions) {

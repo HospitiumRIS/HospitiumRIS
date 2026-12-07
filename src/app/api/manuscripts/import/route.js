@@ -119,6 +119,8 @@ export async function POST(request) {
         sizeBytes: buffer.length,
         importedAt: new Date().toISOString(),
         report,
+        // Found references, imported in the next step (#271)
+        references: converted.references?.references?.length ? converted.references : null,
       },
     },
     select: { id: true, title: true, type: true },

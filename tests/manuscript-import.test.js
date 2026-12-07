@@ -130,6 +130,40 @@ describe('manuscripts from Word (#270)', () => {
     assert.equal(s.headings, 2);
   });
 
+  it('finds the typed references and their numbered citations (#271)', async () => {
+    const out = await convertDocx(await buildDocx());
+    const refs = out.references;
+    assert.equal(refs.source, 'typed', 'a Zotero field without item data is ignored');
+    assert.equal(refs.references.length, 2);
+    assert.equal(refs.references[0].doi, '10.1016/s0140-6736(20)00001-1');
+    assert.equal(refs.references[1].title, 'Kangaroo Mother Care coverage in Kenya');
+    assert.equal(out.report.referenceSource, 'typed');
+  });
+
+  it('reads Zotero citations from a real conversion and links them in the text (#271)', async () => {
+    const item = (id, family, year, title) => ({ id, uris: [`http://zotero.org/users/1/items/${id}`], itemData: { type: 'article-journal', title, author: [{ family, given: 'Ann' }], issued: { 'date-parts': [[year]] }, 'container-title': 'Lancet' } });
+    const field = (items, text) => {
+      const instr = ` ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify({ citationItems: items, properties: { plainCitation: text } })} `
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>${text}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+    };
+    const zip = await JSZip.loadAsync(await buildDocx());
+    let xml = await zip.file('word/document.xml').async('string');
+    xml = xml.replace(/<w:p><w:r><w:fldChar[\s\S]*?<\/w:p>/, `<w:p><w:r><w:t xml:space="preserve">Deaths fell </w:t></w:r>${field([item(1, 'Smith', 2020, 'Bubble CPAP in low-resource settings'), item(2, 'Ochieng', 2021, 'Kangaroo Mother Care coverage in Kenya')], '(Smith, 2020; Ochieng, 2021)')}<w:r><w:t>.</w:t></w:r></w:p>`);
+    zip.file('word/document.xml', xml);
+    const out = await convertDocx(await zip.generateAsync({ type: 'nodebuffer' }));
+    assert.equal(out.references.source, 'zotero');
+    assert.equal(out.references.references.length, 2);
+    assert.match(out.html, /Deaths fell \(Smith, 2020; Ochieng, 2021\)\./, 'mammoth keeps the citation text');
+    const { linkCitations, findReferenceList } = await import('../src/lib/reference-import.js');
+    const pubs = new Map(out.references.references.map((r, i) => [r.key, { id: `p${i}`, ...r }]));
+    const list = findReferenceList(out.html);
+    const linked = linkCitations(out.html.slice(0, list.start), { style: out.references.style, pubs, clusters: out.references.clusters });
+    assert.equal(linked.linked, 1);
+    assert.equal(linked.unlinked, 0);
+    assert.match(linked.html, /\(<span data-citation-id="p0"[^>]*>Smith, 2020<\/span>; <span data-citation-id="p1"[^>]*>Ochieng, 2021<\/span>\)/);
+  });
+
   it('the route and storage are wired', () => {
     const route = readFileSync('src/app/api/manuscripts/import/route.js', 'utf8');
     assert.match(route, /module: 'MANUSCRIPT_IMAGE'/);

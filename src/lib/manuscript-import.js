@@ -12,6 +12,7 @@
 import mammoth from 'mammoth';
 import JSZip from 'jszip';
 import { cleanTitle, titleFromDocxParts } from './proposal-document-title.js';
+import { extractReferences } from './reference-import.js';
 
 export const DOCX_MAX_BYTES = 25 * 1024 * 1024;
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -62,6 +63,7 @@ export async function inspectDocx(buffer) {
   // Footnote ids 0 and -1 are Word's separators.
   const footnotes = (footnotesXml.match(/<w:footnote\b[^>]*w:id="(\d+)"/g) || []).filter((m) => !/w:id="(0|-1)"/.test(m)).length;
   return {
+    documentXml,
     title: titleFromDocxParts({ coreXml, documentXml }),
     comments: count(commentsXml, /<w:comment\b/g),
     insertions: count(documentXml, /<w:ins\b/g),
@@ -141,7 +143,7 @@ export function guessManuscriptType(title = '', text = '') {
  * Convert a .docx buffer for the editor.
  * @param buffer    the file
  * @param saveImage async (Buffer, contentType, index) => src URL; null to drop images
- * @returns { html, title, type, report }
+ * @returns { html, title, type, report, references }
  */
 export async function convertDocx(buffer, { saveImage = null, fileName = '' } = {}) {
   const inside = await inspectDocx(buffer);
@@ -159,8 +161,17 @@ export async function convertDocx(buffer, { saveImage = null, fileName = '' } = 
   let html = cleanHtml(result.value).replace(/<img src=""[^>]*>/g, '');
   html = removeTitleBlock(html, title);
   const summary = summarizeHtml(html);
+  // References for the next step (#271): reference-manager fields first, else the typed list.
+  let references = { source: null, style: 'author-year', references: [], clusters: [], typedCount: 0 };
+  try {
+    references = extractReferences({ documentXml: inside.documentXml, html });
+  } catch (error) {
+    console.error('manuscript import: references not read', error);
+  }
   const report = {
     ...summary,
+    references: Math.max(summary.references, references.references.length),
+    referenceSource: references.source,
     footnotes: inside.footnotes,
     equations: inside.equations,
     comments: inside.comments,
@@ -173,5 +184,5 @@ export async function convertDocx(buffer, { saveImage = null, fileName = '' } = 
     ],
     titleFromDocument: Boolean(cleanTitle(inside.title)),
   };
-  return { html, title, type: guessManuscriptType(title, stripTags(html)), report };
+  return { html, title, type: guessManuscriptType(title, stripTags(html)), report, references };
 }
