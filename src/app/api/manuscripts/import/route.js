@@ -110,6 +110,10 @@ export async function POST(request) {
     data: {
       title: converted.title,
       type: converted.type,
+      // Prefilled from the document; the researcher checks them next
+      description: converted.details?.description || null,
+      keywords: converted.details?.keywords || [],
+      field: converted.details?.field || null,
       content: converted.html,
       wordCount: report.words,
       lastSaved: new Date(),
@@ -121,9 +125,11 @@ export async function POST(request) {
         report,
         // Found references, imported in the next step (#271)
         references: converted.references?.references?.length ? converted.references : null,
+        // Authors from the title page, invited in the last step (#272)
+        authors: converted.authors?.length ? converted.authors : null,
       },
     },
-    select: { id: true, title: true, type: true },
+    select: { id: true, title: true, type: true, description: true, keywords: true, field: true },
   });
 
   return NextResponse.json({ success: true, manuscript: updated, report, titleFromDocument: report.titleFromDocument });

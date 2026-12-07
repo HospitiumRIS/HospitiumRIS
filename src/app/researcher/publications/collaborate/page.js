@@ -3158,7 +3158,7 @@ export default function CollaborativeWriting() {
       <ManuscriptFromWordDialog
         open={wordImportOpen}
         types={PUBLICATION_TYPES}
-        onClose={() => setWordImportOpen(false)}
+        onClose={() => { setWordImportOpen(false); fetchManuscripts(); }}
         onCreated={(id) => {
           setWordImportOpen(false);
           router.push(`/researcher/publications/collaborate/edit/${id}`);

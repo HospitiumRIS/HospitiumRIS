@@ -11,6 +11,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -33,6 +34,11 @@ import {
   Close as CloseIcon,
   Description as WordIcon,
   Edit as EditIcon,
+  ArrowUpward as UpIcon,
+  ArrowDownward as DownIcon,
+  Star as StarIcon,
+  StarBorder as StarOffIcon,
+  DeleteOutline as RemoveIcon,
   NoteAdd as BlankIcon,
   UploadFile as UploadIcon,
   WarningAmber as WarnIcon,
@@ -264,6 +270,169 @@ function ReferencesStep({ manuscriptId, state, setState }) {
   );
 }
 
+const ROLES = [
+  { value: 'EDITOR', label: 'Editor' },
+  { value: 'CONTRIBUTOR', label: 'Contributor' },
+  { value: 'REVIEWER', label: 'Reviewer' },
+];
+
+function matchChip(row) {
+  if (row.isSelf) return { label: 'You (owner)', bg: alpha(PURPLE, 0.12), fg: '#5b3f8f' };
+  if (row.alreadyInvited) return { label: 'Already invited', bg: '#f1f5f9', fg: '#334155' };
+  if (row.userId) return { label: 'Hospitium user', bg: '#dcfce7', fg: '#166534' };
+  if (row.orcid) return { label: 'ORCID record', bg: '#dbeafe', fg: '#1e40af' };
+  return { label: 'Not on Hospitium', bg: '#fef3c7', fg: '#92400e' };
+}
+
+function AuthorRow({ row, index, count, onChange, onMove, onRemove }) {
+  const chip = matchChip(row);
+  const set = (patch) => onChange({ ...row, ...patch });
+  const canInvite = !row.isSelf && !row.alreadyInvited;
+  const pickUser = (userId) => {
+    const u = row.userCandidates.find((c) => c.userId === userId);
+    set({ userId: u ? u.userId : null, matchedName: u?.name || null, institution: u?.institution || null, invite: Boolean(u) || row.invite });
+  };
+  const pickOrcid = (orcid) => {
+    const c = row.orcidCandidates.find((x) => x.orcid === orcid);
+    set({ orcid: c ? c.orcid : null, institution: c?.institution || row.institution });
+  };
+  return (
+    <Box sx={{ py: 1.25, borderBottom: '1px solid', borderColor: 'divider', opacity: canInvite && !row.invite ? 0.7 : 1 }}>
+      <Stack direction="row" spacing={1} alignItems="flex-start">
+        <Stack sx={{ mt: -0.5 }}>
+          <IconButton size="small" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${row.name} up`}><UpIcon sx={{ fontSize: 16 }} /></IconButton>
+          <IconButton size="small" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${row.name} down`}><DownIcon sx={{ fontSize: 16 }} /></IconButton>
+        </Stack>
+        <Typography variant="body2" sx={{ fontWeight: 800, color: '#64748b', minWidth: 20, pt: 0.5 }}>{index + 1}.</Typography>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Typography sx={{ fontWeight: 800, color: INK }}>{row.name}</Typography>
+            <Chip size="small" label={chip.label} sx={{ fontWeight: 700, bgcolor: chip.bg, color: chip.fg }} />
+            {row.matchedName && row.matchedName !== row.name ? <Typography variant="caption" color="text.secondary">as {row.matchedName}</Typography> : null}
+            {row.orcid ? <Typography variant="caption" color="text.secondary">ORCID {row.orcid}</Typography> : null}
+          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+            {row.affiliations?.length ? row.affiliations.join(' · ') : row.institution || 'No affiliation found'}
+          </Typography>
+          {canInvite && !row.userId && row.userCandidates?.length ? (
+            <TextField select size="small" label="Which Hospitium researcher is this?" value={row.userId || ''} onChange={(e) => pickUser(e.target.value)} sx={{ mt: 1, minWidth: 320 }}>
+              <MenuItem value="">None of these</MenuItem>
+              {row.userCandidates.map((c) => <MenuItem key={c.userId} value={c.userId}>{c.name}{c.institution ? ` · ${c.institution}` : ''}</MenuItem>)}
+            </TextField>
+          ) : null}
+          {canInvite && !row.userId && !row.orcid && row.orcidCandidates?.length ? (
+            <TextField select size="small" label="Matching ORCID record (optional)" value={row.orcid || ''} onChange={(e) => pickOrcid(e.target.value)} sx={{ mt: 1, minWidth: 320 }}>
+              <MenuItem value="">None</MenuItem>
+              {row.orcidCandidates.map((c) => <MenuItem key={c.orcid} value={c.orcid}>{c.name} · {c.orcid}{c.institution ? ` · ${c.institution}` : ''}</MenuItem>)}
+            </TextField>
+          ) : null}
+          {canInvite && !row.userId && row.invite ? (
+            <TextField
+              size="small"
+              label="Institution email"
+              value={row.email || ''}
+              onChange={(e) => set({ email: e.target.value, inviteError: null })}
+              sx={{ mt: 1, minWidth: 320 }}
+              helperText={row.emailFromDocument ? 'From the document. The invitation is sent here.' : 'Needed to invite someone who is not on Hospitium yet.'}
+            />
+          ) : null}
+          {row.inviteError ? <Typography variant="caption" sx={{ display: 'block', color: '#b91c1c', mt: 0.5 }}>{row.inviteError}</Typography> : null}
+        </Box>
+        <IconButton size="small" onClick={() => set({ corresponding: !row.corresponding })} aria-label={row.corresponding ? 'Corresponding author' : 'Make corresponding author'} title={row.corresponding ? 'Corresponding author' : 'Make corresponding author'}>
+          {row.corresponding ? <StarIcon sx={{ fontSize: 20, color: '#f59e0b' }} /> : <StarOffIcon sx={{ fontSize: 20, color: '#94a3b8' }} />}
+        </IconButton>
+        {canInvite ? (
+          <Stack alignItems="flex-end" spacing={0.5}>
+            <Stack direction="row" alignItems="center">
+              <Checkbox size="small" checked={row.invite} onChange={(e) => set({ invite: e.target.checked, inviteError: null })} sx={{ color: PURPLE, '&.Mui-checked': { color: PURPLE } }} inputProps={{ 'aria-label': `Invite ${row.name}` }} />
+              <Typography variant="caption" sx={{ fontWeight: 700 }}>Invite</Typography>
+            </Stack>
+            {row.invite ? (
+              <TextField select size="small" value={row.role} onChange={(e) => set({ role: e.target.value })} sx={{ width: 140 }} inputProps={{ 'aria-label': 'Role' }}>
+                {ROLES.map((r) => <MenuItem key={r.value} value={r.value}>{r.label}</MenuItem>)}
+              </TextField>
+            ) : null}
+          </Stack>
+        ) : <Box sx={{ width: 90 }} />}
+        {!row.isSelf ? <IconButton size="small" onClick={onRemove} aria-label={`Remove ${row.name} from the author list`}><RemoveIcon sx={{ fontSize: 18 }} /></IconButton> : <Box sx={{ width: 30 }} />}
+      </Stack>
+    </Box>
+  );
+}
+
+/** Step 4: the authors on the title page, matched and invited (#272). */
+function AuthorsStep({ manuscriptId, state, setState }) {
+  const started = useRef(null);
+  useEffect(() => {
+    if (started.current === manuscriptId || state.loaded) return;
+    started.current = manuscriptId;
+    setState((s) => ({ ...s, loading: true }));
+    fetch(`/api/manuscripts/${manuscriptId}/import/authors`, { credentials: 'include' })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'The authors could not be read.');
+        return json;
+      })
+      .then((json) => setState((s) => ({
+        ...s,
+        loading: false,
+        loaded: true,
+        rows: json.authors.map((a) => {
+          const m = a.match || {};
+          const isSelf = m.type === 'self';
+          const userId = m.type === 'user' ? m.userId : null;
+          return {
+            ...a,
+            isSelf,
+            userId,
+            matchedName: m.type === 'user' ? m.name : null,
+            institution: m.institution || null,
+            orcid: a.orcid || m.orcid || null,
+            emailFromDocument: Boolean(a.email),
+            role: 'EDITOR',
+            // Matched people are ticked; others once they have an email.
+            invite: !isSelf && !a.alreadyInvited && Boolean(userId || a.email),
+          };
+        }),
+      })))
+      .catch((e) => setState((s) => ({ ...s, loading: false, loaded: true, rows: [], error: e.message })));
+  }, [manuscriptId, state.loaded, setState]);
+
+  if (state.loading) {
+    return (
+      <Box sx={{ py: 5, textAlign: 'center' }}>
+        <CircularProgress sx={{ color: PURPLE }} />
+        <Typography sx={{ fontWeight: 700, mt: 2 }}>Looking for the authors on Hospitium and ORCID…</Typography>
+      </Box>
+    );
+  }
+  if (state.error) return <Alert severity="error">{state.error}</Alert>;
+  const rows = state.rows || [];
+  const update = (next) => setState((s) => ({ ...s, rows: s.rows.map((r) => (r.key === next.key ? next : r)) }));
+  const move = (i, d) => setState((s) => {
+    const list = [...s.rows];
+    const [r] = list.splice(i, 1);
+    list.splice(i + d, 0, r);
+    return { ...s, rows: list };
+  });
+  const remove = (key) => setState((s) => ({ ...s, rows: s.rows.filter((r) => r.key !== key) }));
+  const matched = rows.filter((r) => r.userId).length;
+
+  return (
+    <Stack spacing={1.5}>
+      <Typography variant="body2" sx={{ color: INK }}>
+        {rows.length} author{rows.length === 1 ? '' : 's'} found{matched ? `, ${matched} already on Hospitium` : ''}. Check the order and the corresponding author (★); they are saved with the manuscript for the title page and submissions.
+        Invited co-authors join as <strong>Editor</strong> unless you choose another role, and get the references folder too.
+      </Typography>
+      <Box>
+        {rows.map((row, i) => (
+          <AuthorRow key={row.key} row={row} index={i} count={rows.length} onChange={update} onMove={(d) => move(i, d)} onRemove={() => remove(row.key)} />
+        ))}
+      </Box>
+    </Stack>
+  );
+}
+
 /** Upload a .docx, check the details, import the references, open the editor. */
 export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] }) {
   const inputRef = useRef(null);
@@ -271,12 +440,13 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
   const [error, setError] = useState('');
   const [fileName, setFileName] = useState('');
   const [result, setResult] = useState(null);
-  const [form, setForm] = useState({ title: '', type: 'Article', field: '' });
+  const [form, setForm] = useState({ title: '', type: 'Article', field: '', description: '', keywords: [] });
+  const [authors, setAuthors] = useState({});
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [refs, setRefs] = useState({});
 
-  const reset = () => { setPhase('upload'); setError(''); setFileName(''); setResult(null); setForm({ title: '', type: 'Article', field: '' }); setSaving(false); setRefs({}); };
+  const reset = () => { setPhase('upload'); setError(''); setFileName(''); setResult(null); setForm({ title: '', type: 'Article', field: '', description: '', keywords: [] }); setSaving(false); setRefs({}); setAuthors({}); };
   const close = async (discard) => {
     if (discard && result?.manuscript?.id) {
       await fetch(`/api/manuscripts/${result.manuscript.id}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
@@ -306,7 +476,14 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'The document could not be imported.');
       setResult(json);
-      setForm({ title: json.manuscript.title, type: json.manuscript.type || 'Article', field: '' });
+      setForm({
+        title: json.manuscript.title,
+        type: json.manuscript.type || 'Article',
+        // Picked up from the document when it has them
+        field: json.manuscript.field || '',
+        description: json.manuscript.description || '',
+        keywords: json.manuscript.keywords || [],
+      });
       setPhase('details');
     } catch (e) {
       setError(e.message);
@@ -315,6 +492,9 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
   };
 
   const hasReferences = Boolean(result?.report?.references);
+  const hasAuthors = Boolean(result?.report?.authors);
+  // details → references (if any) → authors (if any) → editor
+  const afterReferences = () => (hasAuthors ? setPhase('authors') : openEditor());
 
   const saveDetails = async () => {
     if (!form.title.trim()) { setError('Add a title.'); return; }
@@ -325,12 +505,12 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: form.title.trim(), type: form.type, field: form.field.trim() || null }),
+        body: JSON.stringify({ title: form.title.trim(), type: form.type, field: form.field.trim() || null, description: form.description.trim() || null, keywords: form.keywords }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The details could not be saved.');
       setSaving(false);
       if (hasReferences) setPhase('references');
-      else openEditor();
+      else afterReferences();
     } catch (e) {
       setError(e.message);
       setSaving(false);
@@ -339,7 +519,7 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
 
   const importReferences = async () => {
     const chosen = (refs.items || []).filter((i) => i.include);
-    if (!chosen.length) { openEditor(); return; }
+    if (!chosen.length) { afterReferences(); return; }
     if (refs.folderMode === 'new' && !String(refs.folderName || '').trim()) { setError('Name the new folder, or choose another option.'); return; }
     setSaving(true);
     setError('');
@@ -355,30 +535,81 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'The references could not be imported.');
-      openEditor();
+      setSaving(false);
+      afterReferences();
     } catch (e) {
       setError(e.message);
       setSaving(false);
     }
   };
 
+  // Save the author list, then send the invitations one by one through the usual
+  // invitation endpoint. Nothing is sent before this (#272).
+  const inviteAuthors = async () => {
+    const rows = authors.rows || [];
+    const toInvite = rows.filter((r) => r.invite && !r.isSelf && !r.alreadyInvited);
+    const missing = toInvite.filter((r) => !r.userId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email || '').trim()));
+    if (missing.length) { setError(`Add an institution email for ${missing.map((r) => r.name).join(', ')}, or untick them.`); return; }
+    setSaving(true);
+    setError('');
+    const id = result.manuscript.id;
+    try {
+      const res = await fetch(`/api/manuscripts/${id}/import/authors`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ authors: rows.map(({ name, given, family, affiliations, email, orcid, corresponding, userId, isSelf }) => ({ name, given, family, affiliations, email: userId ? null : email, orcid, corresponding, userId, isSelf })) }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The author list could not be saved.');
+      const outcome = {};
+      for (const r of toInvite) {
+        const inv = await fetch('/api/manuscripts/invitations', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            manuscriptId: id,
+            role: r.role,
+            ...(r.userId ? { inviteeUserId: r.userId } : { email: String(r.email).trim(), orcidId: r.orcid || undefined, givenName: r.given, familyName: r.family, affiliation: r.affiliations?.[0] || undefined }),
+          }),
+        });
+        const json = await inv.json().catch(() => ({}));
+        outcome[r.key] = inv.ok ? { ok: true } : { ok: false, error: json.error || 'Not sent' };
+      }
+      const failed = Object.values(outcome).filter((o) => !o.ok).length;
+      if (!failed) { openEditor(); return; }
+      setAuthors((st) => ({ ...st, rows: st.rows.map((r) => (outcome[r.key]?.ok ? { ...r, invite: false, alreadyInvited: true } : outcome[r.key] ? { ...r, inviteError: outcome[r.key].error } : r)) }));
+      setError(`${failed} invitation${failed === 1 ? ' was' : 's were'} not sent; see below. Fix and press Invite again, or open the editor and invite later.`);
+      setSaving(false);
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  };
+  const inviteCount = (authors.rows || []).filter((r) => r.invite && !r.isSelf && !r.alreadyInvited).length;
+
   const report = result?.report;
+  const fromDocument = { description: Boolean(result?.manuscript?.description), keywords: Boolean(result?.manuscript?.keywords?.length) };
   const chosenCount = (refs.items || []).filter((i) => i.include).length;
+  const referencesButton = chosenCount
+    ? `Import ${chosenCount} reference${chosenCount === 1 ? '' : 's'} & ${hasAuthors ? 'continue' : 'open editor'}`
+    : hasAuthors ? 'Continue' : 'Open in editor';
   const titles = {
     details: ['Check the details', `From ${fileName}`],
     references: ['Import the references', `${report?.references || 0} found in ${fileName}`],
+    authors: ['Invite the authors', 'Found on the title page. Nothing is sent until you press Invite.'],
   };
   const [heading, sub] = titles[phase] || ['Upload a Word document', '.docx up to 25 MB, figures included. Tracked changes are accepted; comments are not imported.'];
-  const busy = phase === 'reading' || saving || refs.loading;
+  const busy = phase === 'reading' || saving || refs.loading || authors.loading;
 
   return (
-    <Dialog open={open} onClose={() => (busy ? null : close(phase === 'details' || phase === 'references'))} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={() => (busy ? null : close(phase === 'details'))} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', fontWeight: 800 }}>
         <Box sx={{ flex: 1 }}>
           {heading}
           <Typography variant="body2" color="text.secondary">{sub}</Typography>
         </Box>
-        {!busy ? <IconButton onClick={() => close(phase === 'details' || phase === 'references')} aria-label="Close"><CloseIcon /></IconButton> : null}
+        {!busy ? <IconButton onClick={() => close(phase === 'details')} aria-label="Close"><CloseIcon /></IconButton> : null}
       </DialogTitle>
       <DialogContent dividers>
         {error || refs.error ? <Alert severity="error" sx={{ mb: 2 }}>{error || refs.error}</Alert> : null}
@@ -438,11 +669,39 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
               </TextField>
               <TextField label="Research field (optional)" fullWidth value={form.field} onChange={(e) => setForm((f) => ({ ...f, field: e.target.value }))} />
             </Stack>
+            <TextField
+              label="Description (optional)"
+              fullWidth
+              multiline
+              minRows={3}
+              maxRows={8}
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              helperText={fromDocument.description ? 'Taken from the abstract; edit it if needed.' : 'A short summary; the abstract works well.'}
+            />
+            <Autocomplete
+              multiple
+              freeSolo
+              options={[]}
+              value={form.keywords}
+              onChange={(e, value) => setForm((f) => ({ ...f, keywords: [...new Set(value.map((v) => String(v).trim()).filter(Boolean))].slice(0, 15) }))}
+              renderTags={(value, getTagProps) => value.map((option, index) => {
+                const { key, ...tagProps } = getTagProps({ index });
+                return <Chip key={key} size="small" label={option} {...tagProps} />;
+              })}
+              renderInput={(params) => (
+                <TextField {...params} label="Keywords (optional)" placeholder={form.keywords.length ? '' : 'Type a keyword and press Enter'} helperText={fromDocument.keywords ? 'Taken from the document.' : 'Press Enter after each keyword.'} />
+              )}
+            />
           </Stack>
         ) : null}
 
         {phase === 'references' && result ? (
           <ReferencesStep manuscriptId={result.manuscript.id} state={refs} setState={setRefs} />
+        ) : null}
+
+        {phase === 'authors' && result ? (
+          <AuthorsStep manuscriptId={result.manuscript.id} state={authors} setState={setAuthors} />
         ) : null}
       </DialogContent>
       {phase === 'details' ? (
@@ -454,12 +713,21 @@ export function ManuscriptFromWordDialog({ open, onClose, onCreated, types = [] 
           </Button>
         </DialogActions>
       ) : null}
+      {phase === 'authors' ? (
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={openEditor} disabled={busy} sx={{ textTransform: 'none', color: '#64748b' }}>Skip, invite later</Button>
+          <Box sx={{ flex: 1 }} />
+          <Button variant="contained" onClick={inviteAuthors} disabled={busy || !authors.loaded} sx={{ textTransform: 'none', fontWeight: 700, bgcolor: PURPLE, boxShadow: 'none', '&:hover': { bgcolor: '#7a5cb0' } }}>
+            {saving ? 'Sending…' : inviteCount ? `Invite ${inviteCount} co-author${inviteCount === 1 ? '' : 's'} & open editor` : 'Save authors & open editor'}
+          </Button>
+        </DialogActions>
+      ) : null}
       {phase === 'references' ? (
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={openEditor} disabled={busy} sx={{ textTransform: 'none', color: '#64748b' }}>Skip, keep the list as text</Button>
+          <Button onClick={afterReferences} disabled={busy} sx={{ textTransform: 'none', color: '#64748b' }}>Skip, keep the list as text</Button>
           <Box sx={{ flex: 1 }} />
           <Button variant="contained" onClick={importReferences} disabled={busy || !refs.loaded || Boolean(refs.error)} sx={{ textTransform: 'none', fontWeight: 700, bgcolor: PURPLE, boxShadow: 'none', '&:hover': { bgcolor: '#7a5cb0' } }}>
-            {saving ? 'Importing…' : chosenCount ? `Import ${chosenCount} reference${chosenCount === 1 ? '' : 's'} & open editor` : 'Open in editor'}
+            {saving ? 'Importing…' : referencesButton}
           </Button>
         </DialogActions>
       ) : null}

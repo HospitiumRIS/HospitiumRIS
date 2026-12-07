@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { shareReferenceFolder } from '@/lib/manuscript-reference-folder';
 import prisma from '@/lib/prisma';
 import { getUserId } from '../../../../../../lib/auth-server.js';
 
@@ -163,6 +164,11 @@ export async function POST(request, { params }) {
       ]);
 
       console.log(`✅ Invitation accepted: User ${userId} joined manuscript ${invitation.manuscriptId} as ${invitation.role}`);
+
+      // The references imported from the Word document come with the manuscript (#272)
+      await shareReferenceFolder(prisma, invitation.manuscriptId, [userId]).catch((error) => {
+        console.error('Reference folder not shared:', error);
+      });
 
       return NextResponse.json({
         success: true,
