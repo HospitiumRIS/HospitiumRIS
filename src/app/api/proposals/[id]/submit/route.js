@@ -7,6 +7,7 @@ import { questionsForProposal, validateAnswers } from '../../../../../lib/propos
 import { userInstitutionId } from '../../../../../lib/proposals/scope.js';
 import { isUploadProposal, validateUploadSubmission } from '../../../../../lib/proposal-upload.js';
 import { checkResubmission } from '../../../../../lib/proposal-versions-server.js';
+import { submissionError } from '../../../../../lib/proposal-requirements.js';
 
 /** POST: submit a proposal for review. Only the people on the proposal (#6). */
 export async function POST(request, { params }) {
@@ -42,6 +43,12 @@ export async function POST(request, { params }) {
     if (isUploadProposal(proposal)) {
       const v = validateUploadSubmission(proposal);
       if (!v.ok) return NextResponse.json({ error: v.errors.map((e) => e.message).join(' ') }, { status: 400 });
+    }
+
+    // Required fields (#246), for full-form proposals.
+    if (!isUploadProposal(proposal)) {
+      const incomplete = submissionError(proposal);
+      if (incomplete) return NextResponse.json(incomplete, { status: 400 });
     }
 
     // Revision versions (#239): a resubmission answers each change the office asked for.

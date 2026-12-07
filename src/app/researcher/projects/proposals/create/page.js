@@ -93,6 +93,7 @@ import { validateAnswers } from '../../../../../lib/proposal-questions';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
 import { RevisionResponsePanel, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
 import { missingResponses } from '../../../../../lib/proposal-versions';
+import { STEPS_WITH_REQUIREMENTS, completionPercent, missingByStep, missingRequirements } from '../../../../../lib/proposal-requirements';
 
 const RESEARCH_FIELDS = [
   'Cardiology',
@@ -200,6 +201,19 @@ const steps = [
 ];
 
 const PURPLE = '#8b6cbc';
+
+// Review summary rows that stand for required fields (#246).
+const SUMMARY_REQUIREMENT_KEYS = {
+  Title: ['title'],
+  'Principal investigator': ['principalInvestigator'],
+  Departments: ['departments'],
+  Timeline: ['startDate', 'endDate'],
+  'Research areas': ['researchAreas'],
+  Objectives: ['researchObjectives'],
+  Methods: ['methodology'],
+  Abstract: ['abstract'],
+  'Funding source': ['fundingSource'],
+};
 const fieldFocusSx = {
   '& .MuiOutlinedInput-root:hover fieldset': { borderColor: PURPLE },
   '& .MuiOutlinedInput-root.Mui-focused fieldset': { borderColor: PURPLE },
@@ -408,6 +422,8 @@ const CreateProposalPage = () => {
   const persistInFlightRef = useRef(null);
   const flushDraftSaveRef = useRef(async () => null);
   const [proposalNotFound, setProposalNotFound] = useState(false);
+  const [visitedSteps, setVisitedSteps] = useState(() => new Set([0]));
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   // Revision versions (#239): what the office asked for, and the researcher's answers.
   const revision = useProposalVersions(proposalId);
@@ -1151,6 +1167,14 @@ const CreateProposalPage = () => {
       return;
     }
     setQuestionErrors({});
+    // Required fields (#246): never send an incomplete proposal for review.
+    if (missingFields.length) {
+      setSubmitAttempted(true);
+      setActiveStep(missingFields[0].step);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setSnackbar({ open: true, message: `Complete the proposal before submitting. Missing: ${missingFields.map((m) => m.label.toLowerCase()).join(', ')}.`, severity: 'warning' });
+      return;
+    }
     if (revision.pendingRevision) {
       const missing = missingResponses(revision.pendingRevision.requirements, formData.revisionResponses || {});
       setMissingRevision(missing);
@@ -1537,6 +1561,27 @@ const CreateProposalPage = () => {
     department: usingProfilePi ? '' : (formData.principalInvestigatorDepartment || ''),
     email: usingProfilePi ? (user?.email || '') : (formData.principalInvestigatorEmail || ''),
   };
+  // Required fields (#246): what is still missing before this proposal can be submitted.
+  const requirementInput = {
+    title: formData.title,
+    principalInvestigator: selectedPi?.name,
+    departments: formData.departments,
+    startDate: formData.startDate,
+    endDate: formData.endDate,
+    researchAreas: formData.fields,
+    researchObjectives: formData.researchObjectives,
+    methodology: formData.methodology,
+    abstract: formData.abstract,
+    fundingSource: formData.fundingSource,
+  };
+  const missingFields = missingRequirements(requirementInput);
+  const missingPerStep = missingByStep(requirementInput);
+  const percentComplete = completionPercent(requirementInput);
+  const missingKeys = new Set(missingFields.map((m) => m.key));
+  useEffect(() => {
+    setVisitedSteps((prev) => (prev.has(activeStep) ? prev : new Set([...prev, activeStep])));
+  }, [activeStep]);
+
 
   const handlePrincipalInvestigatorSelect = (researcher) => {
     setFormData(prev => ({
@@ -2951,6 +2996,23 @@ const CreateProposalPage = () => {
         return (
           <Box>
             <StepIntro index={7} title="Proposal summary" hint="Check details, then submit" />
+            {missingFields.length ? (
+              <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                  {missingFields.length} required field{missingFields.length === 1 ? ' is' : 's are'} missing. Complete {missingFields.length === 1 ? 'it' : 'them'} before submitting; you can still save a draft.
+                </Typography>
+                <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                  {missingFields.map((m) => (
+                    <li key={m.key}>
+                      <Box component="button" type="button" onClick={() => setActiveStep(m.step)} sx={{ border: 0, p: 0, bgcolor: 'transparent', color: '#92400e', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline', font: 'inherit' }}>
+                        {m.label}
+                      </Box>
+                      {' '}({STEP_META[m.step].label})
+                    </li>
+                  ))}
+                </Box>
+              </Alert>
+            ) : null}
 
             {institutionQuestions.questions?.length ? (
               <Box sx={{ mb: 3 }}>
@@ -3043,16 +3105,28 @@ const CreateProposalPage = () => {
                   </Button>
                 </Stack>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.25 }}>
-                  {section.rows.map(([label, value]) => (
-                    <Box key={label}>
-                      <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b' }}>
-                        {label}
-                      </Typography>
-                      <Typography variant="body2" sx={{ color: value ? '#1e293b' : '#94a3b8' }}>
-                        {value || 'Not set'}
-                      </Typography>
-                    </Box>
-                  ))}
+                  {section.rows.map(([label, value]) => {
+                    const required = (SUMMARY_REQUIREMENT_KEYS[label] || []).some((k) => missingKeys.has(k));
+                    return (
+                      <Box key={label}>
+                        <Typography variant="caption" sx={{ fontWeight: 700, color: required ? '#b91c1c' : '#64748b' }}>
+                          {label}{required ? ' · required' : ''}
+                        </Typography>
+                        {required ? (
+                          <Typography variant="body2" sx={{ color: '#b91c1c', fontWeight: 600 }}>
+                            Missing ·{' '}
+                            <Box component="button" type="button" onClick={() => setActiveStep(section.step)} sx={{ border: 0, p: 0, bgcolor: 'transparent', color: PURPLE, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', font: 'inherit' }}>
+                              Add
+                            </Box>
+                          </Typography>
+                        ) : (
+                          <Typography variant="body2" sx={{ color: value ? '#1e293b' : '#94a3b8' }}>
+                            {value || 'Not set'}
+                          </Typography>
+                        )}
+                      </Box>
+                    );
+                  })}
                 </Box>
               </Paper>
             ))}
@@ -3296,14 +3370,14 @@ const CreateProposalPage = () => {
               Step {activeStep + 1} of {steps.length}: {STEP_META[activeStep].title}
             </Typography>
             <Typography variant="caption" sx={{ fontWeight: 700, color: PURPLE }}>
-              {Math.round(((activeStep + 1) / steps.length) * 100)}% complete
+              {percentComplete}% complete{missingFields.length ? ` · ${missingFields.length} required field${missingFields.length === 1 ? '' : 's'} missing` : ''}
             </Typography>
           </Stack>
           <Box sx={{ height: 6, borderRadius: 3, bgcolor: alpha(PURPLE, 0.12), mb: 1.75, overflow: 'hidden' }}>
             <Box
               sx={{
                 height: '100%',
-                width: `${((activeStep + 1) / steps.length) * 100}%`,
+                width: `${percentComplete}%`,
                 bgcolor: PURPLE,
                 transition: 'width 0.25s ease',
               }}
@@ -3311,7 +3385,14 @@ const CreateProposalPage = () => {
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
             {STEP_META.map((item, index) => {
-              const isCompleted = index < activeStep;
+              // A step is complete when its required fields are filled (#246); a step with
+              // nothing required counts once visited. Missing fields show as a count once
+              // the step was visited or a submit was tried.
+              const stepMissing = (missingPerStep[index] || []).length;
+              const hasRequirements = STEPS_WITH_REQUIREMENTS.includes(index);
+              const seen = visitedSteps.has(index) || submitAttempted;
+              const isCompleted = hasRequirements ? stepMissing === 0 : visitedSteps.has(index) && index !== activeStep;
+              const showMissing = hasRequirements && stepMissing > 0 && seen;
               const isActive = index === activeStep;
               return (
                 <Box
@@ -3352,6 +3433,15 @@ const CreateProposalPage = () => {
                   <Typography variant="caption" sx={{ fontWeight: 700 }}>
                     {item.label}
                   </Typography>
+                  {showMissing ? (
+                    <Box
+                      component="span"
+                      title={(missingPerStep[index] || []).map((m) => m.label).join(', ')}
+                      sx={{ ml: 0.25, px: 0.75, borderRadius: 5, fontSize: 10.5, fontWeight: 800, lineHeight: '16px', bgcolor: isActive ? 'rgba(255,255,255,0.9)' : '#fef3c7', color: '#92400e' }}
+                    >
+                      {stepMissing} missing
+                    </Box>
+                  ) : null}
                 </Box>
               );
             })}
