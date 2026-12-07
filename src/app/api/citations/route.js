@@ -82,7 +82,7 @@ export async function GET(request) {
             issue: null, // Not in current schema
             pages: pub.pages,
             doi: pub.doi,
-            publisher: pub.type === 'book' ? 'Academic Press' : null, // Default for books
+            publisher: null, // Not stored for publications; never invent one
             conference: pub.type === 'conference' ? pub.journal : null,
             book: pub.type === 'book_chapter' ? pub.journal : null,
             editors: [], // Not in current schema

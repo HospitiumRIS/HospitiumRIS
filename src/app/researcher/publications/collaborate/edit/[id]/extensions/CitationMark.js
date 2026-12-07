@@ -62,20 +62,11 @@ export const CitationMark = Mark.create({
 
   addCommands() {
     return {
-      setCitation: (citationId, citationData, formattedText) => ({ commands }) => {
-        return commands.insertContent({
-          type: 'text',
-          text: formattedText,
-          marks: [
-            {
-              type: this.name,
-              attrs: {
-                citationId,
-                citationData,
-              },
-            },
-          ],
-        });
+      // options.superscript: numbered styles such as Nature, AMA and the Lancet
+      setCitation: (citationId, citationData, formattedText, options = {}) => ({ commands, editor }) => {
+        const marks = [{ type: this.name, attrs: { citationId, citationData } }];
+        if (options.superscript && editor.schema.marks.superscript) marks.push({ type: 'superscript' });
+        return commands.insertContent({ type: 'text', text: formattedText, marks });
       },
       updateCitation: (citationId, formattedText, updatedCitationData) => ({ commands, state, tr }) => {
         const { doc } = state;

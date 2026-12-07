@@ -26,7 +26,8 @@ import {
   CircularProgress,
   Alert,
   IconButton,
-  Tooltip
+  Tooltip,
+  ListSubheader
 } from '@mui/material';
 import {
   AutoStories as BibliographyIcon,
@@ -38,22 +39,25 @@ import {
   Description as DescriptionIcon,
   FormatQuote as FormatQuoteIcon
 } from '@mui/icons-material';
-import { 
-  formatCitationAPA, 
-  formatCitationMLA, 
-  formatCitationChicago,
-  formatCitationHarvard,
-  formatCitationVancouver,
-  formatCitationIEEE,
-  formatCitationAMA
-} from '@/utils/citationFormatters';
+import {
+  CITATION_STYLES,
+  STYLE_GROUPS,
+  formatReference,
+  getStyle,
+  isNumericStyle,
+  referenceToHtml,
+  sortReferences,
+} from '@/utils/citationStyles';
 
 const BibliographyGenerator = ({ 
   open, 
   onClose, 
   onInsert, 
   manuscriptId,
-  title = "Bibliography Generator" 
+  title = "Bibliography Generator",
+  // The manuscript's style, and its sources in order of first citation
+  currentStyle = 'APA',
+  citationOrder = [],
 }) => {
   const { t } = useTranslation();
   // State
@@ -61,8 +65,8 @@ const BibliographyGenerator = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [refreshSuccess, setRefreshSuccess] = useState(false);
-  const [citationStyle, setCitationStyle] = useState('APA');
-  const [sortOrder, setSortOrder] = useState('alphabetical');
+  const [citationStyle, setCitationStyle] = useState(currentStyle);
+  const [sortOrder, setSortOrder] = useState(isNumericStyle(currentStyle) ? 'cited' : 'alphabetical');
   const [includeAllSources, setIncludeAllSources] = useState(true);
   const [selectedSources, setSelectedSources] = useState(new Set());
 
@@ -102,12 +106,14 @@ const BibliographyGenerator = ({
     }
   };
 
-  // Fetch citations when dialog opens
+  // Fetch citations when dialog opens, starting from the manuscript's style
   useEffect(() => {
     if (open && manuscriptId) {
       fetchCitations();
+      setCitationStyle(currentStyle);
+      setSortOrder(isNumericStyle(currentStyle) ? 'cited' : 'alphabetical');
     }
-  }, [open, manuscriptId]);
+  }, [open, manuscriptId, currentStyle]);
 
   // Refresh citations function
   const handleRefresh = () => {
@@ -143,21 +149,16 @@ const BibliographyGenerator = ({
       filtered = filtered.filter(citation => selectedSources.has(citation.id));
     }
     
+    if (sortOrder === 'alphabetical') return sortReferences(filtered, 'APA');
+    if (sortOrder === 'cited') {
+      // Order of first citation in the text; sources not cited in the text go last
+      const pos = (c) => { const i = citationOrder.indexOf(c.id); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+      return filtered.sort((a, b) => pos(a) - pos(b));
+    }
+
     // Sort citations
     filtered.sort((a, b) => {
       switch (sortOrder) {
-        case 'alphabetical':
-          // Sort by first author's last name, then by title
-          const authorA = a.authors && a.authors.length > 0 ? a.authors[0] : '';
-          const authorB = b.authors && b.authors.length > 0 ? b.authors[0] : '';
-          const lastNameA = authorA.split(' ').pop() || '';
-          const lastNameB = authorB.split(' ').pop() || '';
-          
-          if (lastNameA !== lastNameB) {
-            return lastNameA.localeCompare(lastNameB);
-          }
-          return (a.title || '').localeCompare(b.title || '');
-          
         case 'chronological':
           // Sort by year (newest first)
           return (b.year || 0) - (a.year || 0);
@@ -176,28 +177,20 @@ const BibliographyGenerator = ({
     });
     
     return filtered;
-  }, [citations, sortOrder, includeAllSources, selectedSources]);
+  }, [citations, sortOrder, includeAllSources, selectedSources, citationOrder]);
 
-  // Generate formatted bibliography
-  const formattedBibliography = useMemo(() => {
-    if (!processedCitations || processedCitations.length === 0) return '';
-    
-    const formatter = {
-      'APA': formatCitationAPA,
-      'MLA': formatCitationMLA,
-      'Chicago': formatCitationChicago,
-      'Harvard': formatCitationHarvard,
-      'Vancouver': formatCitationVancouver,
-      'IEEE': formatCitationIEEE,
-      'AMA': formatCitationAMA
-    }[citationStyle] || formatCitationAPA;
-    
-    const formattedEntries = processedCitations.map(citation => {
-      return formatter(citation, 'bibliography');
-    });
-    
-    return `References\n\n${formattedEntries.join('\n\n')}`;
-  }, [processedCitations, citationStyle]);
+  // Formatted entries: { text (markup), html }
+  const numbered = isNumericStyle(citationStyle);
+  const entries = useMemo(() => processedCitations.map((citation) => {
+    const text = formatReference(citation, citationStyle);
+    return { id: citation.id, text, html: referenceToHtml(text) };
+  }), [processedCitations, citationStyle]);
+  const formattedBibliography = entries.length ? 'References' : '';
+
+  /** The list as editor HTML: numbered for numbered styles, hanging indent. */
+  const bibliographyHtml = () => `<h2>References</h2>${entries.map((e, i) => (numbered
+    ? `<p style="margin-left: 2.5em; text-indent: -2.5em;"><strong style="color: #8b6cbc;">${i + 1}.</strong> ${e.html}</p>`
+    : `<p style="margin-left: 2.5em; text-indent: -2.5em;">${e.html}</p>`)).join('')}`;
 
   // Toggle source selection
   const toggleSourceSelection = (citationId) => {
@@ -212,8 +205,8 @@ const BibliographyGenerator = ({
 
   // Handle insert bibliography
   const handleInsert = () => {
-    if (onInsert && formattedBibliography) {
-      onInsert(formattedBibliography);
+    if (onInsert && entries.length) {
+      onInsert(bibliographyHtml(), citationStyle);
       onClose();
     }
   };
@@ -273,7 +266,7 @@ const BibliographyGenerator = ({
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Chip 
-              label={citationStyle} 
+              label={getStyle(citationStyle).label} 
               size="small"
               sx={{ 
                 bgcolor: 'rgba(255, 255, 255, 0.25)',
@@ -385,13 +378,12 @@ const BibliographyGenerator = ({
                 }
               }}
             >
-              <MenuItem value="APA">APA 7th Edition</MenuItem>
-              <MenuItem value="MLA">MLA 9th Edition</MenuItem>
-              <MenuItem value="Chicago">Chicago 17th Edition</MenuItem>
-              <MenuItem value="Harvard">Harvard</MenuItem>
-              <MenuItem value="Vancouver">Vancouver</MenuItem>
-              <MenuItem value="IEEE">IEEE</MenuItem>
-              <MenuItem value="AMA">AMA</MenuItem>
+              {STYLE_GROUPS.flatMap((group) => [
+                <ListSubheader key={`g-${group.id}`} sx={{ fontWeight: 800, color: '#8b6cbc', lineHeight: 2.2, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>{group.label}</ListSubheader>,
+                ...CITATION_STYLES.filter((st) => st.group === group.id).map((st) => (
+                  <MenuItem key={st.id} value={st.id}>{st.label}</MenuItem>
+                )),
+              ])}
             </Select>
           </FormControl>
           
@@ -415,6 +407,7 @@ const BibliographyGenerator = ({
                 }
               }}
             >
+              <MenuItem value="cited">Order of citation</MenuItem>
               <MenuItem value="alphabetical">Alphabetical</MenuItem>
               <MenuItem value="chronological">Chronological (Newest)</MenuItem>
               <MenuItem value="reverse-chronological">Chronological (Oldest)</MenuItem>
@@ -595,11 +588,19 @@ const BibliographyGenerator = ({
                 fontFamily: 'Georgia, serif',
                 fontSize: '0.9375rem',
                 lineHeight: 1.8,
-                whiteSpace: 'pre-wrap',
                 color: '#2d3748'
               }}
             >
-              {formattedBibliography}
+              <Typography sx={{ fontFamily: 'inherit', fontWeight: 700, fontSize: '1.05rem', mb: 1.5 }}>References</Typography>
+              {entries.map((e, i) => (
+                <Box
+                  key={e.id || i}
+                  sx={{ pl: '2.5em', textIndent: '-2.5em', mb: 1.25, '& a': { color: '#8b6cbc', wordBreak: 'break-all' } }}
+                >
+                  {numbered ? <strong style={{ color: '#8b6cbc' }}>{i + 1}. </strong> : null}
+                  <span dangerouslySetInnerHTML={{ __html: e.html }} />
+                </Box>
+              ))}
             </Box>
           ) : (
             <Box 
@@ -635,7 +636,7 @@ const BibliographyGenerator = ({
               }}
             />
             <Chip 
-              label={`${citationStyle} format`}
+              label={getStyle(citationStyle).label}
               size="small"
               sx={{
                 bgcolor: '#f1f5f9',
@@ -646,7 +647,7 @@ const BibliographyGenerator = ({
               }}
             />
             <Chip 
-              label={`${sortOrder.replace('-', ' ')} order`}
+              label={{ cited: 'order of citation', alphabetical: 'alphabetical', chronological: 'newest first', 'reverse-chronological': 'oldest first', 'citation-count': 'most cited first' }[sortOrder] || sortOrder}
               size="small"
               sx={{
                 bgcolor: '#f1f5f9',

@@ -55,10 +55,16 @@ import {
   CircularProgress,
   Fab,
   ButtonGroup,
-  Alert
+  Alert,
+  Snackbar,
+  ListSubheader
 } from '@mui/material';
 
 import {
+  ChevronRight as ChevronRightIcon,
+  FormatQuote as StyleIcon,
+  RadioButtonChecked as RadioOnIcon,
+  RadioButtonUnchecked as RadioOffIcon,
   Save as SaveIcon,
   Share as ShareIcon,
   Comment as CommentIcon,
@@ -168,15 +174,17 @@ import CiteReadyConnectDialog from './components/CiteReadyConnectDialog';
 import { getCiteReadyStatus } from '@/services/citereadyService';
 // TODO (Phase 5): import { useManuscriptSync } from './hooks/useManuscriptSync'; // Enable when backend /api/manuscripts/[id]/sync is implemented
 import { useTranslation } from 'react-i18next';
-import { 
-  formatCitationAPA, 
-  formatCitationMLA, 
-  formatCitationChicago,
-  formatCitationHarvard,
-  formatCitationVancouver,
-  formatCitationIEEE,
-  formatCitationAMA
-} from '@/utils/citationFormatters';
+import {
+  CITATION_STYLES,
+  STYLE_GROUPS,
+  formatInline,
+  formatReference,
+  getStyle,
+  inlineExample,
+  referenceToHtml,
+  sortReferences,
+} from '@/utils/citationStyles';
+import { Superscript, Subscript } from './extensions/SuperSub';
 
 // Page setup used by the page canvas and the pagination extension
 const DEFAULT_PAGE_SETTINGS = {
@@ -205,6 +213,8 @@ const extensions = [
     types: ['heading', 'paragraph'],
   }),
   Underline,
+  Superscript,
+  Subscript,
   TextStyle,
   Color,
   Highlight.configure({
@@ -496,6 +506,12 @@ export default function ManuscriptEditor() {
   const [showCitePanel, setShowCitePanel] = useState(false);
   const citePanelPinnedRef = useRef(false);
   const [citationStyle, setCitationStyle] = useState('APA');
+  const [styleMenuAnchor, setStyleMenuAnchor] = useState(null);
+  const [styleNotice, setStyleNotice] = useState('');
+  // A style picked in the menu; applied by an effect (it rewrites the document)
+  const [requestedStyle, setRequestedStyle] = useState(null);
+  // The editor, for helpers defined before it is created
+  const liveEditorRef = useRef(null);
   const [zoteroConnected, setZoteroConnected] = useState(false);
   const [citeReadyConnected, setCiteReadyConnected] = useState(false);
   const [citeReadyConnectOpen, setCiteReadyConnectOpen] = useState(false);
@@ -627,83 +643,25 @@ export default function ManuscriptEditor() {
   }, []);
 
   // Citation helper functions
-  const formatCitation = useCallback((citation) => {
-    // Helper to safely get author string
-    const getAuthorName = (author) => {
-      if (!author) return 'Unknown';
-      const authorStr = typeof author === 'string' ? author : String(author);
-      return authorStr.split(',')[0];
-    };
-    
-    const firstAuthor = citation.authors && citation.authors.length > 0 
-      ? getAuthorName(citation.authors[0]) 
-      : 'Unknown';
-    const secondAuthor = citation.authors && citation.authors.length > 1 
-      ? getAuthorName(citation.authors[1]) 
-      : '';
-    
-    // Extract edit options
-    const { prefix, suffix, pageNumbers, suppressAuthor } = citation;
-    
-    let citationText = '';
-    
-    // Build base citation
-    switch (citationStyle) {
-      case 'APA':
-        if (suppressAuthor) {
-          citationText = citation.year || '2020';
-        } else if (citation.type === 'journal') {
-          citationText = `${firstAuthor} et al., ${citation.year}`;
-        } else if (citation.type === 'book') {
-          citationText = `${firstAuthor}${secondAuthor ? ' & ' + secondAuthor : ''}, ${citation.year}`;
-        } else if (citation.type === 'conference') {
-          citationText = `${firstAuthor}${secondAuthor ? ' & ' + secondAuthor : ''}, ${citation.year}`;
-        } else if (citation.type === 'book_chapter') {
-          citationText = `${firstAuthor}${secondAuthor ? ' & ' + secondAuthor : ''}, ${citation.year}`;
-        } else {
-          citationText = `${firstAuthor} et al., ${citation.year}`;
-        }
-        // Add page numbers for APA
-        if (pageNumbers) {
-          citationText += `, p. ${pageNumbers}`;
-        }
-        break;
-      case 'MLA':
-        if (suppressAuthor) {
-          citationText = pageNumbers || citation.year || '2020';
-        } else {
-          citationText = `${firstAuthor} ${pageNumbers || citation.year}`;
-        }
-        break;
-      case 'Chicago':
-        if (suppressAuthor) {
-          citationText = citation.year || '2020';
-        } else {
-          citationText = `${firstAuthor} ${citation.year}`;
-        }
-        if (pageNumbers) {
-          citationText += `, ${pageNumbers}`;
-        }
-        break;
-      default:
-        if (suppressAuthor) {
-          citationText = citation.year || '2020';
-        } else {
-          citationText = `${firstAuthor} et al., ${citation.year}`;
-        }
-        if (pageNumbers) {
-          citationText += `, ${pageNumbers}`;
-        }
-    }
-    
-    // Add prefix and suffix
-    let finalText = '';
-    if (prefix) finalText += prefix + ' ';
-    finalText += citationText;
-    if (suffix) finalText += ' ' + suffix;
-    
-    return `(${finalText})`;
-  }, [citationStyle]);
+  // A source's number in numbered styles: its place in order of first citation
+  const citationNumber = (doc, citationId) => {
+    if (!doc) return 1;
+    const order = [];
+    doc.descendants((node) => {
+      node.marks?.forEach((m) => {
+        if (m.type.name === 'citation' && m.attrs.citationId && !order.includes(m.attrs.citationId)) order.push(m.attrs.citationId);
+      });
+    });
+    const i = order.indexOf(citationId);
+    return i >= 0 ? i + 1 : order.length + 1;
+  };
+
+  // In-text citation in the current style (prefix, suffix, pages and "suppress author" included)
+  const formatCitation = useCallback(
+    (citation) => formatInline(citation, citationStyle, { number: citationNumber(liveEditorRef.current?.state?.doc, citation?.id) }).text,
+    [citationStyle],
+  );
+  const citationIsSuperscript = getStyle(citationStyle).mark === 'superscript';
 
   const filterCitations = useCallback((searchTerm) => {
     // Return the quickCitations which are already filtered by the API call
@@ -817,8 +775,9 @@ export default function ManuscriptEditor() {
   };
 
   // Update references section at the end of the document
-  const updateReferencesSection = () => {
+  const updateReferencesSection = (styleOverride) => {
     if (!editor) return;
+    const style = styleOverride || citationStyle;
     
     const citations = getAllCitationsWithData();
     
@@ -840,45 +799,17 @@ export default function ManuscriptEditor() {
       return;
     }
     
-    // Numbered styles keep the order of first citation in the text; the others are
-    // alphabetical by first author's last name.
-    const numberedStyle = ['Vancouver', 'IEEE', 'AMA'].includes(citationStyle);
-    const sortedCitations = numberedStyle ? [...citations] : [...citations].sort((a, b) => {
-      // Ensure authors is an array and convert to string if needed
-      const getAuthorString = (citation) => {
-        if (!citation.authors || citation.authors.length === 0) return '';
-        const firstAuthor = citation.authors[0];
-        return typeof firstAuthor === 'string' ? firstAuthor : String(firstAuthor);
-      };
-      
-      const authorA = getAuthorString(a);
-      const authorB = getAuthorString(b);
-      const lastNameA = authorA.split(' ').pop() || '';
-      const lastNameB = authorB.split(' ').pop() || '';
-      return lastNameA.localeCompare(lastNameB);
-    });
-    
-    // Get the appropriate formatter based on citation style
-    const formatter = {
-      'APA': formatCitationAPA,
-      'MLA': formatCitationMLA,
-      'Chicago': formatCitationChicago,
-      'Harvard': formatCitationHarvard,
-      'Vancouver': formatCitationVancouver,
-      'IEEE': formatCitationIEEE,
-      'AMA': formatCitationAMA
-    }[citationStyle] || formatCitationAPA;
-    
-    // Format each citation as a bibliography entry with error handling
-    const formattedReferences = sortedCitations.map(citation => {
+    // Numbered styles keep the order of first citation; the others sort by author and year.
+    const numbered = getStyle(style).group === 'numbered';
+    const formattedReferences = sortReferences(citations, style).map((citation) => {
       try {
-        return formatter(citation, 'bibliography');
+        return formatReference(citation, style);
       } catch (error) {
         console.error('Error formatting citation:', citation, error);
         return `${citation.title || 'Unknown'} (formatting error)`;
       }
     });
-    
+
     // Get current document content
     const currentContent = editor.getHTML();
     
@@ -888,15 +819,11 @@ export default function ManuscriptEditor() {
     // Build the references section HTML with numbering
     let referencesHTML = '<h2>References</h2>';
     formattedReferences.forEach((ref, index) => {
-      // Convert markdown-style italics to HTML and make DOI/URLs clickable
-      const htmlRef = ref
-        .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        .replace(/\n/g, '<br>')
-        .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color: #8b6cbc; text-decoration: underline;">$1</a>');
-      
-      // Add number prefix to each reference
-      const number = index + 1;
-      referencesHTML += `<p style="margin-left: 2.5em; text-indent: -2.5em;"><strong style="color: #8b6cbc;">${number}.</strong> ${htmlRef}</p>`;
+      const htmlRef = referenceToHtml(ref);
+      // Numbered styles number the list; author–date lists are not numbered.
+      referencesHTML += numbered
+        ? `<p style="margin-left: 2.5em; text-indent: -2.5em;"><strong style="color: #8b6cbc;">${index + 1}.</strong> ${htmlRef}</p>`
+        : `<p style="margin-left: 2.5em; text-indent: -2.5em;">${htmlRef}</p>`;
     });
     
     let newContent;
@@ -923,6 +850,67 @@ export default function ManuscriptEditor() {
     }
   };
 
+  /**
+   * Rewrite every in-text citation in a style: numbers follow the order of first
+   * citation; superscript where the style wants it. A citation written inside a group by
+   * hand ("(Smith, 2020; Lee, 2019)" from a Word import) keeps no brackets of its own.
+   */
+  const restyleCitations = (style) => {
+    const ed = liveEditorRef.current;
+    if (!ed) return 0;
+    const { state } = ed;
+    const supType = state.schema.marks.superscript;
+    const occurrences = [];
+    state.doc.descendants((node, pos) => {
+      if (!node.isText) return;
+      const mark = node.marks.find((m) => m.type.name === 'citation' && m.attrs.citationId);
+      if (!mark) return;
+      const last = occurrences[occurrences.length - 1];
+      // Neighbouring text nodes of the same citation are one occurrence.
+      if (last && last.to === pos && last.id === mark.attrs.citationId) {
+        last.to = pos + node.nodeSize;
+        last.text += node.text;
+        return;
+      }
+      occurrences.push({ id: mark.attrs.citationId, data: mark.attrs.citationData || {}, mark, from: pos, to: pos + node.nodeSize, text: node.text, marks: node.marks, wasSup: Boolean(supType && supType.isInSet(node.marks)) });
+    });
+    if (!occurrences.length) return 0;
+    const order = [];
+    occurrences.forEach((o) => { if (!order.includes(o.id)) order.push(o.id); });
+    let tr = state.tr;
+    [...occurrences].reverse().forEach((o) => {
+      const bare = !o.wasSup && !/^[[(]/.test(o.text.trim());
+      const { text, superscript } = formatInline({ ...o.data, id: o.id }, style, { number: order.indexOf(o.id) + 1, bare });
+      let marks = o.marks.filter((m) => !supType || m.type !== supType);
+      if (superscript && supType && !bare) marks = [...marks, supType.create()];
+      tr = tr.replaceWith(o.from, o.to, state.schema.text(text, marks));
+    });
+    ed.view.dispatch(tr);
+    return occurrences.length;
+  };
+
+  /** Choose a citation style: restyle the text and the reference list, and save it. */
+  const changeCitationStyle = (style) => {
+    if (!style || style === citationStyle) return;
+    setCitationStyle(style);
+    const changed = restyleCitations(style);
+    setTimeout(() => updateReferencesSection(style), 50);
+    if (manuscriptId) {
+      fetch(`/api/manuscripts/${manuscriptId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ citationStyle: style }),
+      }).catch((error) => console.error('Citation style not saved:', error));
+    }
+    setStyleNotice(changed ? `${changed} citation${changed === 1 ? '' : 's'} and the reference list are now in ${getStyle(style).label}.` : `Citation style: ${getStyle(style).label}.`);
+  };
+
+  useEffect(() => {
+    changeCitationStyle(requestedStyle);
+    // Only when the researcher picks a style
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedStyle]);
+
   // Citation insertion function (defined as regular function to avoid dependency issues)
   const insertCitation = async (citation) => {
     if (!editor) return;
@@ -935,7 +923,7 @@ export default function ManuscriptEditor() {
         .chain()
         .focus()
         .setTextSelection({ from: triggerPosition.startPos, to: triggerPosition.endPos })
-        .setCitation(citation.id, citation, formattedCitation)
+        .setCitation(citation.id, citation, formattedCitation, { superscript: citationIsSuperscript })
         .insertContent(' ') // Add space after citation
         .run();
     } else {
@@ -943,7 +931,7 @@ export default function ManuscriptEditor() {
       editor
         .chain()
         .focus()
-        .setCitation(citation.id, citation, formattedCitation)
+        .setCitation(citation.id, citation, formattedCitation, { superscript: citationIsSuperscript })
         .insertContent(' ') // Add space after citation
         .run();
     }
@@ -1066,6 +1054,8 @@ export default function ManuscriptEditor() {
     },
     // Auto-save is now handled by useEffect with autosave toggle
   });
+
+  useEffect(() => { liveEditorRef.current = editor; }, [editor]);
 
   // Set mounted state on client side only
   useEffect(() => {
@@ -1194,10 +1184,9 @@ export default function ManuscriptEditor() {
         if (data.success) {
           const manuscriptData = data.data;
           setManuscript(manuscriptData);
-          // A Word import picks the citation style that matches the document (#271)
-          if (manuscriptData.importSource?.citationStyle) {
-            setCitationStyle(manuscriptData.importSource.citationStyle);
-          }
+          // The manuscript's citation style; a Word import picks the one matching the document (#271)
+          const savedStyle = manuscriptData.citationStyle || manuscriptData.importSource?.citationStyle;
+          if (savedStyle) setCitationStyle(getStyle(savedStyle).id);
           
           // Set user permissions from API response
           if (manuscriptData.userPermissions) {
@@ -2561,6 +2550,12 @@ export default function ManuscriptEditor() {
       case 'underline':
         editor?.chain().focus().toggleUnderline().run();
         break;
+      case 'superscript':
+        editor?.chain().focus().toggleSuperscript().run();
+        break;
+      case 'subscript':
+        editor?.chain().focus().toggleSubscript().run();
+        break;
       case 'clear':
         editor?.chain().focus().clearNodes().unsetAllMarks().run();
         break;
@@ -3341,10 +3336,10 @@ export default function ManuscriptEditor() {
       <Menu
         anchorEl={citationMenuAnchor}
         open={Boolean(citationMenuAnchor)}
-        onClose={() => setCitationMenuAnchor(null)}
+        onClose={() => { setCitationMenuAnchor(null); setStyleMenuAnchor(null); }}
         sx={{
           '& .MuiPaper-root': {
-            minWidth: 240,
+            minWidth: 280,
             boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
             border: '1px solid #e0e0e0',
             borderRadius: 2,
@@ -3441,133 +3436,24 @@ export default function ManuscriptEditor() {
 
         <Divider sx={{ my: 0.5 }} />
 
-        {/* Citation Style: APA */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('APA');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'APA' ? 'checked' : ''}
+        {/* Citation style: one item that opens the full list to the side */}
+        <MuiMenuItem
+          onClick={(e) => setStyleMenuAnchor(e.currentTarget)}
+          onMouseEnter={(e) => setStyleMenuAnchor(e.currentTarget)}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(styleMenuAnchor)}
+          selected={Boolean(styleMenuAnchor)}
         >
           <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'APA' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
+            <StyleIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
           </ListItemIcon>
-          <Box sx={{ flexGrow: 1 }}>Citation Style: APA</Box>
-          {citationStyle === 'APA' && (
-            <CheckBoxIcon fontSize="small" sx={{ color: '#8b6cbc', ml: 1 }} />
-          )}
-        </MuiMenuItem>
-
-        {/* Citation Style: MLA */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('MLA');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'MLA' ? 'checked' : ''}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'MLA' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
-          </ListItemIcon>
-          Citation Style: MLA
-        </MuiMenuItem>
-
-        {/* Citation Style: Chicago */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('Chicago');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'Chicago' ? 'checked' : ''}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'Chicago' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
-          </ListItemIcon>
-          Citation Style: Chicago
-        </MuiMenuItem>
-
-        {/* Citation Style: Harvard */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('Harvard');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'Harvard' ? 'checked' : ''}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'Harvard' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
-          </ListItemIcon>
-          Citation Style: Harvard
-        </MuiMenuItem>
-
-        {/* Citation Style: Vancouver */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('Vancouver');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'Vancouver' ? 'checked' : ''}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'Vancouver' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
-          </ListItemIcon>
-          Citation Style: Vancouver
-        </MuiMenuItem>
-
-        {/* Citation Style: IEEE */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('IEEE');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'IEEE' ? 'checked' : ''}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'IEEE' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
-          </ListItemIcon>
-          Citation Style: IEEE
-        </MuiMenuItem>
-
-        {/* Citation Style: AMA */}
-        <MuiMenuItem 
-          onClick={() => {
-            setCitationStyle('AMA');
-            setCitationMenuAnchor(null);
-          }}
-          className={citationStyle === 'AMA' ? 'checked' : ''}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>
-            {citationStyle === 'AMA' ? (
-              <RadioButtonCheckedIcon fontSize="small" sx={{ color: '#8b6cbc' }} />
-            ) : (
-              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: '#666' }} />
-            )}
-          </ListItemIcon>
-          Citation Style: AMA
+          <Box sx={{ flexGrow: 1 }}>
+            Citation style
+            <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.2 }}>
+              {getStyle(citationStyle).label} · {inlineExample(citationStyle)}
+            </Typography>
+          </Box>
+          <ChevronRightIcon fontSize="small" sx={{ color: '#999', ml: 1 }} />
         </MuiMenuItem>
 
         <Divider sx={{ my: 0.5 }} />
@@ -3642,6 +3528,47 @@ export default function ManuscriptEditor() {
           )}
         </MuiMenuItem>
       </Menu>
+
+      {/* Citation styles, beside the Citation menu */}
+      <Menu
+        anchorEl={styleMenuAnchor}
+        open={Boolean(styleMenuAnchor) && Boolean(citationMenuAnchor)}
+        onClose={() => setStyleMenuAnchor(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { width: 330, maxHeight: 520, ml: 0.5, borderRadius: 2, border: '1px solid #e0e0e0', boxShadow: '0 8px 28px rgba(0,0,0,0.16)' } } }}
+        MenuListProps={{ dense: true, 'aria-label': 'Citation styles', sx: { py: 0 } }}
+      >
+        {STYLE_GROUPS.flatMap((group) => [
+          <ListSubheader key={`h-${group.id}`} sx={{ lineHeight: 2.4, fontSize: '0.7rem', fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', color: '#8b6cbc', bgcolor: '#faf8fd' }}>
+            {group.label}
+          </ListSubheader>,
+          ...CITATION_STYLES.filter((st) => st.group === group.id).map((st) => {
+            const on = st.id === citationStyle;
+            return (
+              <MuiMenuItem key={st.id} selected={on} onClick={() => { setStyleMenuAnchor(null); setCitationMenuAnchor(null); setRequestedStyle(st.id); }} sx={{ py: 0.75 }}>
+                <ListItemIcon sx={{ minWidth: 30 }}>
+                  {on ? <RadioOnIcon fontSize="small" sx={{ color: '#8b6cbc' }} /> : <RadioOffIcon fontSize="small" sx={{ color: '#bbb' }} />}
+                </ListItemIcon>
+                <Box sx={{ flexGrow: 1, fontWeight: on ? 700 : 400, fontSize: '0.85rem' }}>{st.label}</Box>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'Georgia, serif', ml: 1.5 }}>{inlineExample(st.id)}</Typography>
+              </MuiMenuItem>
+            );
+          }),
+        ])}
+        <Box sx={{ px: 2, py: 1, borderTop: '1px solid #eee', bgcolor: '#fafafa' }}>
+          <Typography variant="caption" color="text.secondary">Changing the style updates every citation in the text and the reference list.</Typography>
+        </Box>
+      </Menu>
+
+      <Snackbar
+        open={Boolean(styleNotice)}
+        autoHideDuration={4000}
+        onClose={() => setStyleNotice('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="success" variant="filled" onClose={() => setStyleNotice('')} sx={{ bgcolor: '#8b6cbc' }}>{styleNotice}</Alert>
+      </Snackbar>
 
       {/* CiteReady Connect Dialog */}
       <CiteReadyConnectDialog
@@ -4081,6 +4008,11 @@ export default function ManuscriptEditor() {
         <ManageSourcesModal
           open={manageSourcesOpen}
           onClose={() => setManageSourcesOpen(false)}
+          onRemoved={(citationId) => {
+            if (!editor) return;
+            editor.chain().removeCitation(citationId).run();
+            setTimeout(() => updateReferencesSection(), 300);
+          }}
           manuscriptId={manuscriptId}
           citationStyle={citationStyle}
         />
@@ -4094,15 +4026,23 @@ export default function ManuscriptEditor() {
         <BibliographyGenerator
           open={bibliographyGeneratorOpen}
           onClose={() => setBibliographyGeneratorOpen(false)}
-          onInsert={(bibliography) => {
-            if (editor) {
-              // Insert bibliography at cursor position
-              editor.chain().focus().insertContent(bibliography).run();
-            }
+          onInsert={(bibliographyHtml, style) => {
             setBibliographyGeneratorOpen(false);
+            if (!editor) return;
+            if (style && style !== citationStyle) {
+              // A different style: switch the whole manuscript, text and list together
+              setRequestedStyle(style);
+              return;
+            }
+            // Replace the References section, or add it at the end
+            const referencesRegex = /<h([1-3])[^>]*>References<\/h\1>[\s\S]*?(?=<h[1-6][\s>]|$)/i;
+            const html = editor.getHTML();
+            editor.commands.setContent(referencesRegex.test(html) ? html.replace(referencesRegex, bibliographyHtml) : html + bibliographyHtml, true);
           }}
           manuscriptId={manuscriptId}
           title="Bibliography Generator"
+          currentStyle={citationStyle}
+          citationOrder={bibliographyGeneratorOpen ? getUsedCitations() : []}
         />
       </ErrorBoundary>
 

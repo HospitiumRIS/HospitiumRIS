@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { CITATION_STYLES } from '@/utils/citationStyles';
 import prisma from '@/lib/prisma';
 import { getUserId } from '../../../../lib/auth-server.js';
 
@@ -164,6 +165,14 @@ export async function PATCH(request, { params }) {
 
     if (updateData.description !== undefined) {
       updateData.description = updateData.description?.trim() || null;
+    }
+
+    // Only the styles the editor knows
+    if (updateData.citationStyle !== undefined) {
+      const known = CITATION_STYLES.some((style) => style.id === updateData.citationStyle);
+      if (!known) {
+        return NextResponse.json({ error: 'Unknown citation style' }, { status: 400 });
+      }
     }
 
     // Lifecycle transitions are validated and audited by the status route

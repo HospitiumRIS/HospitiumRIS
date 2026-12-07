@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
+import { sourceDetails } from '@/utils/citationDisplay';
 import React, { useState, useEffect, useRef } from 'react';
 import { Box, Paper, Typography, Chip } from '@mui/material';
 import {
@@ -196,6 +197,13 @@ export default function CitationHoverMenu({ editor, onUpdateCitation, onDeleteCi
           </Typography>
         )}
 
+        {/* Volume, issue and pages */}
+        {(data.volume || data.pages) && (
+          <Typography variant="caption" sx={{ fontSize: '0.72rem', color: '#718096', display: 'block' }}>
+            {sourceDetails({ volume: data.volume, issue: data.issue, pages: data.pages })}
+          </Typography>
+        )}
+
         {/* Metadata row */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: 0.75 }}>
           {data.year && (
@@ -306,7 +314,7 @@ export default function CitationHoverMenu({ editor, onUpdateCitation, onDeleteCi
             px: 1,
             borderRadius: '8px',
             cursor: 'pointer',
-            color: '#94a3b8',
+            color: '#64748b',
             fontSize: '0.75rem',
             fontWeight: 600,
             transition: 'all 0.15s ease',

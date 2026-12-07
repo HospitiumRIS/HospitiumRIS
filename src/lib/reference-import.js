@@ -15,10 +15,7 @@
  *
  * Pure: no database, no network. Node and browser safe.
  */
-import {
-  formatCitationAPA,
-  formatCitationVancouver,
-} from '../utils/citationFormatters.js';
+import { formatReference, referenceToHtml } from '../utils/citationStyles.js';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -668,11 +665,9 @@ export function buildReferenceList(pubs = [], style = 'author-year') {
   const ordered = style === 'numeric'
     ? pubs
     : [...pubs].sort((a, b) => familyName(a.authors?.[0] || '').localeCompare(familyName(b.authors?.[0] || '')));
-  const format = style === 'numeric' ? (c) => formatCitationVancouver(c, 'bibliography') : (c) => formatCitationAPA(c, 'bibliography');
+  const styleId = EDITOR_STYLE[style] || 'APA';
   const items = ordered.map((pub, i) => {
-    const text = escapeHtml(format(citationData(pub)))
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+    const text = referenceToHtml(formatReference(citationData(pub), styleId));
     return `<p style="margin-left: 2.5em; text-indent: -2.5em;"><strong style="color: #8b6cbc;">${i + 1}.</strong> ${text}</p>`;
   });
   return `<h2>References</h2>${items.join('')}`;
