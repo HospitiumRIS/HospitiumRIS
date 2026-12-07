@@ -36,8 +36,6 @@ import {
   Switch,
   RadioGroup,
   Radio,
-  Tabs,
-  Tab,
   Accordion,
   AccordionSummary,
   AccordionDetails,
@@ -198,7 +196,8 @@ const steps = [
   'Research Details', 
   'Project Management',
   'Funding and Grants',
-  'Ethical Considerations & Data Management',
+  'Ethical Considerations',
+  'Data Management Plan',
   'Supporting Files',
   'Proposal Summary'
 ];
@@ -354,7 +353,8 @@ const STEP_META = [
   { label: 'Research', title: 'Research details', hint: 'Areas, objectives, abstract, and methods' },
   { label: 'Management', title: 'Project Management', hint: 'Milestones, deliverables, and outputs' },
   { label: 'Funding', title: 'Funding and budget', hint: 'Source, currency, and proposed budget' },
-  { label: 'Ethics', title: 'Ethical considerations', hint: 'Ethics approval and data management plan' },
+  { label: 'Ethics', title: 'Ethical considerations', hint: 'Link an approval, or say why there is none' },
+  { label: 'Data plan', title: 'Data management plan', hint: 'How data will be collected, stored and shared' },
   { label: 'Files', title: 'Supporting files', hint: 'Upload documents and note their relevance' },
   { label: 'Review', title: 'Proposal summary', hint: 'Check details, then submit' },
 ];
@@ -423,7 +423,6 @@ const CreateProposalPage = () => {
   
   // Ethics application linking
   const [ethicsLinkOption, setEthicsLinkOption] = useState('existing');
-  const [ethicsTab, setEthicsTab] = useState(0);
   // The linked ethics application as it is now (#257): status, expiry, conditions.
   const [linkedEthics, setLinkedEthics] = useState(null);
   const [existingEthicsApplications, setExistingEthicsApplications] = useState([]);
@@ -1625,15 +1624,8 @@ const CreateProposalPage = () => {
   const missingPerStep = missingByStep(requirementInput);
   const percentComplete = completionPercent(requirementInput);
   const missingKeys = new Set(missingFields.map((m) => m.key));
-  // Ethics tab status (#248) and the linked record's live state (#257).
+  // The linked record's live state (#257).
   const linkedEthicsGate = linkedEthics && formData.linkedEthicsApplicationId ? ethicsGate(linkedEthics, {}) : null;
-  const ethicsTabStatus = formData.ethicsChoice === 'link'
-    ? (linkedEthicsGate
-      ? { label: linkedEthicsGate.code === 'OK' ? 'Approved' : linkedEthicsGate.code === 'EXPIRING' ? 'Expiring' : linkedEthicsGate.code === 'EXPIRED' ? 'Expired' : linkedEthicsGate.code === 'CONDITIONS' ? 'Conditions open' : 'Pending', bg: ETHICS_LOOK_COLORS[linkedEthicsGate.look].bg, color: ETHICS_LOOK_COLORS[linkedEthicsGate.look].fg }
-      : { label: 'Not linked', bg: '#fef3c7', color: '#92400e' })
-    : formData.ethicsChoice === 'pending' ? { label: 'Not applied yet', bg: '#fef3c7', color: '#92400e' }
-      : formData.ethicsChoice === 'none' ? { label: 'Not required', bg: '#f1f5f9', color: '#475569' }
-        : { label: 'Choose', bg: '#fef3c7', color: '#92400e' };
   useEffect(() => {
     setVisitedSteps((prev) => (prev.has(activeStep) ? prev : new Set([...prev, activeStep])));
   }, [activeStep]);
@@ -2741,33 +2733,15 @@ const CreateProposalPage = () => {
           </Box>
         );
 
-      case 4: // Ethical Considerations & Data Management
+      case 4: // Ethical Considerations
         return (
           <Box>
-            <StepIntro index={5} title="Ethical considerations" hint="Ethics approval and data management plan" />
+            <StepIntro index={5} title="Ethical considerations" hint="Link an approval, or say why there is none" />
 
-            {/* Two tabs (#248): ethics approval and the data management plan. */}
-            <Tabs
-              value={ethicsTab}
-              onChange={(_, v) => setEthicsTab(v)}
-              sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider', '& .MuiTab-root': { textTransform: 'none', fontWeight: 700, minHeight: 44 }, '& .Mui-selected': { color: `${PURPLE} !important` }, '& .MuiTabs-indicator': { bgcolor: PURPLE } }}
-            >
-              <Tab
-                iconPosition="end"
-                label="Ethics approval"
-                icon={<Chip size="small" label={ethicsTabStatus.label} sx={{ height: 20, fontWeight: 700, ml: 0.5, bgcolor: ethicsTabStatus.bg, color: ethicsTabStatus.color }} />}
-              />
-              <Tab
-                iconPosition="end"
-                label="Data management plan"
-                icon={<Chip size="small" label={formData.dataManagementPlan.length ? `${formData.dataManagementPlan.length} file${formData.dataManagementPlan.length === 1 ? '' : 's'}` : 'None'} sx={{ height: 20, fontWeight: 700, ml: 0.5, bgcolor: formData.dataManagementPlan.length ? '#dcfce7' : '#f1f5f9', color: formData.dataManagementPlan.length ? '#166534' : '#64748b' }} />}
-              />
-            </Tabs>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             
             {/* Ethics approval */}
-            {ethicsTab === 0 ? (
             <Paper sx={sectionCardSx}>
               <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
                 <Box>
@@ -2963,10 +2937,16 @@ const CreateProposalPage = () => {
               ) : null}
               </>) : null}
             </Paper>
-            ) : null}
             
-            {/* Data Management Plan Upload */}
-            {ethicsTab === 1 ? (
+            </Box>
+          </Box>
+        );
+
+      case 5: // Data Management Plan (its own step)
+        return (
+          <Box>
+            <StepIntro index={6} title="Data management plan" hint="How data will be collected, stored and shared" />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             <Paper sx={sectionCardSx}>
               <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
                 <Box>
@@ -3029,16 +3009,14 @@ const CreateProposalPage = () => {
                 </Stack>
               )}
             </Paper>
-            ) : null}
-
             </Box>
           </Box>
         );
 
-      case 5: // Supporting Files
+      case 6: // Supporting Files
         return (
           <Box>
-            <StepIntro index={6} title="Supporting files" hint="Upload documents and note their relevance" />
+            <StepIntro index={7} title="Supporting files" hint="Upload documents and note their relevance" />
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Paper sx={sectionCardSx}>
@@ -3125,10 +3103,10 @@ const CreateProposalPage = () => {
           </Box>
         );
 
-      case 6: // Proposal Summary
+      case 7: // Proposal Summary
         return (
           <Box>
-            <StepIntro index={7} title="Proposal summary" hint="Check details, then submit" />
+            <StepIntro index={8} title="Proposal summary" hint="Check details, then submit" />
             {missingFields.length ? (
               <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
@@ -3217,11 +3195,17 @@ const CreateProposalPage = () => {
                   ['Linked record', formData.linkedEthicsApplicationId ? (linkedEthics?.title || selectedEthicsApplication?.title || 'Linked ethics record') : ''],
                   ['Reference', linkedEthics?.referenceNumber || formData.ethicsApprovalReference],
                   ['Certificates', (formData.ethicsDocuments.length + (formData.linkedEthicsDocuments?.length || 0)) ? `${formData.ethicsDocuments.length + (formData.linkedEthicsDocuments?.length || 0)} file(s)` : 'None'],
-                  ['Data management plan', formData.dataManagementPlan.length ? `${formData.dataManagementPlan.length} file(s)` : 'None'],
                 ],
               },
               {
                 step: 5,
+                title: 'Data management plan',
+                rows: [
+                  ['Data management plan', formData.dataManagementPlan.length ? `${formData.dataManagementPlan.length} file(s)` : 'None'],
+                ],
+              },
+              {
+                step: 6,
                 title: 'Supporting files',
                 rows: [
                   ['Supporting documents', formData.otherRelatedFiles.length ? `${formData.otherRelatedFiles.length} uploaded` : 'None'],
@@ -3409,9 +3393,11 @@ const CreateProposalPage = () => {
         return formData.fundingSource && formData.totalBudgetAmount && formData.budgetCurrency;
       case 4: // Ethical Considerations
         return true; // Optional step - can be completed as needed
-      case 5: // Publications & Files
+      case 5: // Data management plan
         return true; // Optional step
-      case 6: // Summary
+      case 6: // Publications & Files
+        return true; // Optional step
+      case 7: // Summary
         return true; // Optional step - summary is for review only
       default:
         return false;
