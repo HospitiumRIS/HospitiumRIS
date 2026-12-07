@@ -4,14 +4,12 @@
  */
 import {
   diffProposalSnapshots,
-  missingResponses,
-  pairResponses,
   pendingRevision,
   proposalSnapshot,
   sortVersions,
-  splitRequirements,
   versionStatusForDecision,
 } from './proposal-versions.js';
+import { itemStatuses, itemsForVersion, revisionItems } from './revision-items.js';
 
 export async function listVersions(client, proposalId) {
   const rows = await client.proposalVersion.findMany({ where: { proposalId }, orderBy: { versionNumber: 'asc' } });
@@ -29,19 +27,12 @@ export async function currentVersionNumber(client, proposalId) {
 }
 
 /**
- * Check a resubmission: when the latest version asked for revisions, every requirement
- * needs a response. Returns null when fine, else { error, missing }.
+ * Resubmissions are not blocked on written responses any more (#264): the edits are
+ * the response, and each requested change is tracked from them. Kept so callers that
+ * still ask get "nothing missing".
  */
-export async function checkResubmission(client, proposalId, responses) {
-  const versions = await listVersions(client, proposalId);
-  const pending = pendingRevision(versions);
-  if (!pending || !pending.requirements.length) return null;
-  const missing = missingResponses(pending.requirements, responses || {});
-  if (!missing.length) return null;
-  return {
-    error: `Respond to each change the research office asked for before resubmitting (${missing.length} of ${pending.requirements.length} without a response).`,
-    missing,
-  };
+export async function checkResubmission() {
+  return null;
 }
 
 /**
@@ -62,8 +53,9 @@ export async function recordSubmittedVersion(client, proposalId, { userId = null
   let responses = null;
   if (last) {
     changes = diffProposalSnapshots(last.snapshot || {}, snapshot);
-    const requirements = splitRequirements(last.decision?.requirements || '');
-    if (requirements.length) responses = pairResponses(requirements, proposal.revisionResponses || {});
+    // Each requested change with its status from the edits, and any note (#264).
+    const items = revisionItems(last.decision || {});
+    if (items.length) responses = itemsForVersion(itemStatuses(items, last.snapshot || {}, proposal), proposal.revisionResponses || {});
   }
 
   const created = await client.proposalVersion.create({
@@ -88,7 +80,7 @@ export async function recordSubmittedVersion(client, proposalId, { userId = null
  * Close the current version with a review decision. Returns the version number the
  * decision applies to (null when the proposal has no version yet).
  */
-export async function closeVersionWithDecision(client, proposalId, { decision, requirements = '', comments = '', reason = '', byId = null, byName = '' } = {}) {
+export async function closeVersionWithDecision(client, proposalId, { decision, requirements = '', items = null, comments = '', reason = '', byId = null, byName = '' } = {}) {
   const status = versionStatusForDecision(decision);
   let current = await latestVersion(client, proposalId);
   if (!current) current = await recordSubmittedVersion(client, proposalId, {});
@@ -101,6 +93,8 @@ export async function closeVersionWithDecision(client, proposalId, { decision, r
       decision: {
         decision: String(decision || '').toLowerCase(),
         requirements: requirements || '',
+        // Requested changes tied to proposal fields (#264); null for untagged text.
+        items: items || null,
         comments: comments || '',
         reason: reason || '',
         byId,

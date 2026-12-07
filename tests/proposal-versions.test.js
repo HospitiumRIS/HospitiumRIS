@@ -142,12 +142,10 @@ describe('proposal versions: submission, decision, resubmission', () => {
     assert.equal(await currentVersionNumber(client, 'p1'), 1);
   });
 
-  it('resubmitting needs a response to each requirement', async () => {
+  it('resubmitting no longer needs written responses (#264)', async () => {
     const versions = [{ versionNumber: 1, status: 'REVISION_REQUESTED', snapshot: proposalSnapshot(BASE), decision: { requirements: 'Add objectives\nAdd methods' } }];
     const { client } = fakeClient({ ...BASE, status: 'REVISION_REQUESTED' }, { versions });
-    const blocked = await checkResubmission(client, 'p1', { 0: 'Added' });
-    assert.deepEqual(blocked.missing, [1]);
-    assert.equal(await checkResubmission(client, 'p1', { 0: 'Added', 1: 'Added too' }), null);
+    assert.equal(await checkResubmission(client, 'p1', {}), null);
   });
 
   it('the PUT resubmission (status already saved) becomes v2 with changes and responses, and reopens the stage', async () => {
@@ -167,9 +165,10 @@ describe('proposal versions: submission, decision, resubmission', () => {
     assert.equal(v2.versionNumber, 2);
     assert.equal(v2.status, 'IN_REVIEW');
     assert.deepEqual(v2.changes.map((c) => c.field), ['researchObjectives', 'methodology']);
-    assert.deepEqual(v2.responses, [
-      { requirement: 'Add objectives', response: 'Objectives added' },
-      { requirement: 'Add methods', response: 'Methods added' },
+    // Each requested change with its status from the edits, plus the optional note (#264).
+    assert.deepEqual(v2.responses.map((r) => [r.requirement, r.status, r.changedFields, r.response]), [
+      ['Add objectives', 'changed', ['Research objectives'], 'Objectives added'],
+      ['Add methods', 'changed', ['Methodology'], 'Methods added'],
     ]);
     assert.equal(db.proposal.revisionResponses, null, 'draft responses move onto the version');
     assert.equal(db.progress[0].status, 'IN_PROGRESS', 'the stage that asked for revisions resumes');
@@ -196,6 +195,6 @@ describe('proposal versions: submission, decision, resubmission', () => {
     assert.match(stage, /reviewerId: identity\.reviewerId, proposalVersion \}/);
     const put = readFileSync('src/app/api/proposals/[id]/route.js', 'utf8');
     assert.match(put, /previousStatus: existingProposal\.status/);
-    assert.match(put, /checkResubmission\(prisma, id/);
+    assert.doesNotMatch(put, /checkResubmission\(prisma, id/, 'written responses are optional now (#264)');
   });
 });

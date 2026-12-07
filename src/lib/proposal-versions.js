@@ -115,6 +115,9 @@ function compareKey(field, v) {
   if (type === 'text') return plainValue(v);
   if (type === 'files') return (Array.isArray(v) ? v : [v]).map(fileName).join('\n');
   if (type === 'doc') return fileName(v);
+  // People and milestones compare by what is shown (name, role, title, date), so
+  // form-only keys (ids, UI flags) never count as a change (#264).
+  if (type === 'people' || type === 'items' || type === 'list') return displayValue(field, v);
   return stable(v);
 }
 

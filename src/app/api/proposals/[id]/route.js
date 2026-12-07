@@ -13,7 +13,6 @@ import { collectBudgetDocuments, persistProposalBudgetFields, readProposalBudget
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../lib/proposal-review-pipeline.js';
 import { answersErrorBody, checkUploadRoute, loadProposalFormConfig, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
-import { checkResubmission } from '../../../../lib/proposal-versions-server.js';
 import { submissionError } from '../../../../lib/proposal-requirements.js';
 import { canAccessEthicsApplication } from '../../../../lib/ethics-access.js';
 
@@ -400,16 +399,10 @@ export async function PUT(request, { params }) {
             }
         }
 
-        // Revision versions (#239): a resubmission answers each change the office asked for.
+        // Revision versions (#239): optional notes on the requested changes (#264).
         const revisionResponses = proposalData.revisionResponses && typeof proposalData.revisionResponses === 'object'
             ? proposalData.revisionResponses
             : undefined;
-        if (existingProposal.status === 'REVISION_REQUESTED' && SUBMIT_TO.includes(nextStatus)) {
-            const pending = await checkResubmission(prisma, id, revisionResponses ?? existingProposal.revisionResponses);
-            if (pending) {
-                return NextResponse.json({ success: false, error: pending.error, missingResponses: pending.missing }, { status: 400 });
-            }
-        }
 
         for (const { key, formField, prefix } of fileGroups) {
             for (const file of formData.getAll(formField)) {

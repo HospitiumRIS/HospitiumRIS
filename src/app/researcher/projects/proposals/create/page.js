@@ -91,8 +91,9 @@ import { useTranslation } from 'react-i18next';
 import { ProposalQuestionFields } from '../../../../../components/Proposals/ProposalQuestions';
 import { validateAnswers } from '../../../../../lib/proposal-questions';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
-import { RevisionResponsePanel, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
-import { missingResponses } from '../../../../../lib/proposal-versions';
+import { RevisionChecklist, StepRevisionNotes, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
+import { diffProposalSnapshots, proposalSnapshot } from '../../../../../lib/proposal-versions';
+import { itemStatuses } from '../../../../../lib/revision-items';
 import { ethicsGate } from '../../../../../lib/ethics-gate';
 import { STEPS_WITH_REQUIREMENTS, completionPercent, missingByStep, missingRequirements } from '../../../../../lib/proposal-requirements';
 
@@ -449,7 +450,7 @@ const CreateProposalPage = () => {
 
   // Revision versions (#239): what the office asked for, and the researcher's answers.
   const revision = useProposalVersions(proposalId);
-  const [missingRevision, setMissingRevision] = useState([]);
+  const [untouchedConfirm, setUntouchedConfirm] = useState(null);
   useEffect(() => {
     if (!revision.pendingRevision) return;
     setFormData((prev) => (prev.revisionResponses ? prev : { ...prev, revisionResponses: revision.draftResponses || {} }));
@@ -1197,7 +1198,7 @@ const CreateProposalPage = () => {
   };
 
   // Proposal submission handler
-  const handleSubmitProposal = async () => {
+  const handleSubmitProposal = async (options = {}) => {
     // Required institution questions (#228); a file picked but not yet saved counts as answered.
     const asSaved = Object.fromEntries(Object.entries(formData.customAnswers || {})
       .map(([k, v]) => [k, v instanceof File ? { fileName: v.name } : v]));
@@ -1217,12 +1218,11 @@ const CreateProposalPage = () => {
       setSnackbar({ open: true, message: `Complete the proposal before submitting. Missing: ${missingFields.map((m) => m.label.toLowerCase()).join(', ')}.`, severity: 'warning' });
       return;
     }
-    if (revision.pendingRevision) {
-      const missing = missingResponses(revision.pendingRevision.requirements, formData.revisionResponses || {});
-      setMissingRevision(missing);
-      if (missing.length) {
-        document.getElementById('revision-responses')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        setSnackbar({ open: true, message: `Respond to each requested change before resubmitting (${missing.length} missing).`, severity: 'warning' });
+    // Requested changes (#264): tracked from the edits; warn (not block) when some look untouched.
+    if (revision.pendingRevision && !options.confirmedUntouched) {
+      const open = revisionStatuses.filter((r) => r.status === 'unchanged');
+      if (open.length) {
+        setUntouchedConfirm(open);
         return;
       }
     }
@@ -1626,6 +1626,41 @@ const CreateProposalPage = () => {
   const missingKeys = new Set(missingFields.map((m) => m.key));
   // The linked record's live state (#257).
   const linkedEthicsGate = linkedEthics && formData.linkedEthicsApplicationId ? ethicsGate(linkedEthics, {}) : null;
+
+  // The proposal as the form has it now, in the shape versions use (#264), so requested
+  // changes are ticked off from the edits and the Review step shows what changed.
+  const formAsProposal = {
+    title: formData.title,
+    principalInvestigator: selectedPi?.name,
+    coInvestigators: formData.coInvestigators,
+    departments: formData.departments,
+    startDate: formData.startDate,
+    endDate: formData.endDate,
+    researchAreas: formData.fields,
+    abstract: formData.abstract,
+    researchObjectives: formData.researchObjectives,
+    methodology: formData.methodology,
+    milestones: formData.milestones,
+    deliverables: formData.deliverables,
+    fundingSource: formData.fundingSource,
+    fundingInstitution: formData.fundingInstitution,
+    grantNumber: formData.grantNumber,
+    totalBudgetAmount: formData.totalBudgetAmount === '' ? null : formData.totalBudgetAmount,
+    budgetCurrency: formData.budgetCurrency,
+    budgetDocuments: formData.budgetDocuments,
+    ethicsApprovalStatus: requirementInput.ethicsApprovalStatus,
+    ethicsExemptionReason: formData.ethicsChoice === 'none' ? formData.ethicsExemptionReason : '',
+    dataManagementPlan: formData.dataManagementPlan,
+    publicationRelevance: formData.publicationRelevance,
+    customAnswers: formData.customAnswers,
+  };
+  const pendingRevisionInfo = revision.pendingRevision;
+  // Fields the form does not hold as saved (its ethics documents, the copied ethics
+  // reference) keep the sent-back version's value, so they never count as changed.
+  const currentForDiff = pendingRevisionInfo ? { ...(pendingRevisionInfo.baseSnapshot || {}), ...formAsProposal } : formAsProposal;
+  const revisionStatuses = pendingRevisionInfo ? itemStatuses(pendingRevisionInfo.items || [], pendingRevisionInfo.baseSnapshot || {}, currentForDiff) : [];
+  const revisionStepsOpen = new Set(revisionStatuses.filter((r) => r.status === 'unchanged').flatMap((r) => r.steps || []));
+  const changesSinceVersion = pendingRevisionInfo ? diffProposalSnapshots(pendingRevisionInfo.baseSnapshot || {}, proposalSnapshot(currentForDiff)) : [];
   useEffect(() => {
     setVisitedSteps((prev) => (prev.has(activeStep) ? prev : new Set([...prev, activeStep])));
   }, [activeStep]);
@@ -3107,6 +3142,31 @@ const CreateProposalPage = () => {
         return (
           <Box>
             <StepIntro index={8} title="Proposal summary" hint="Check details, then submit" />
+            {pendingRevisionInfo ? (
+              <Paper sx={{ ...sectionCardSx, mb: 2, borderColor: '#fcd34d' }}>
+                <Typography variant="h6" sx={{ fontWeight: 600, color: '#2D3748', fontSize: '1.1rem' }}>
+                  Changes since v{pendingRevisionInfo.versionNumber}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>
+                  What the research office will see compared with the version they sent back.
+                </Typography>
+                {changesSinceVersion.length ? (
+                  <Stack spacing={0.75}>
+                    {changesSinceVersion.map((c) => (
+                      <Box key={c.field} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' }, gap: 1, py: 0.5, borderBottom: '1px dashed', borderColor: 'divider' }}>
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#1e293b' }}>{c.label}</Typography>
+                        <Typography variant="body2" sx={{ color: '#334155', whiteSpace: 'pre-wrap', maxHeight: 72, overflow: 'hidden' }}>
+                          {c.from ? <Box component="span" sx={{ color: '#b91c1c', textDecoration: 'line-through', mr: 1 }}>{c.from.slice(0, 120)}</Box> : <Box component="span" sx={{ color: '#94a3b8', mr: 1 }}>(empty)</Box>}
+                          {c.to ? c.to.slice(0, 240) : <Box component="span" sx={{ color: '#94a3b8' }}>(removed)</Box>}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Stack>
+                ) : (
+                  <Typography variant="body2" sx={{ color: '#92400e' }}>Nothing has changed yet.</Typography>
+                )}
+              </Paper>
+            ) : null}
             {missingFields.length ? (
               <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
@@ -3468,14 +3528,13 @@ const CreateProposalPage = () => {
           </Alert>
         ) : null}
 
-        <RevisionResponsePanel
+        <RevisionChecklist
           pending={revision.pendingRevision}
-          value={formData.revisionResponses || {}}
-          missing={missingRevision}
-          onChange={(next) => {
-            setFormData((prev) => ({ ...prev, revisionResponses: next }));
-            setMissingRevision((m) => m.filter((i) => !String(next[i] || '').trim()));
-          }}
+          statuses={revisionStatuses}
+          notes={formData.revisionResponses || {}}
+          onNotesChange={(next) => setFormData((prev) => ({ ...prev, revisionResponses: next }))}
+          onGoToStep={(step) => { setActiveStep(step); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          stepLabels={STEP_META.map((m) => m.title.toLowerCase())}
           sx={{ mb: 2.5 }}
         />
 
@@ -3566,6 +3625,9 @@ const CreateProposalPage = () => {
                       {stepMissing} missing
                     </Box>
                   ) : null}
+                  {revisionStepsOpen.has(index) ? (
+                    <Box component="span" title="A requested change here is not made yet" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#f59e0b', ml: 0.25, flexShrink: 0 }} />
+                  ) : null}
                 </Box>
               );
             })}
@@ -3582,6 +3644,13 @@ const CreateProposalPage = () => {
             minHeight: 480,
           }}
         >
+          {/* Requested changes that belong to this step (#264). */}
+          <StepRevisionNotes
+            statuses={revisionStatuses}
+            step={activeStep}
+            notes={formData.revisionResponses || {}}
+            onNotesChange={(next) => setFormData((prev) => ({ ...prev, revisionResponses: next }))}
+          />
           {renderStepContent(activeStep)}
         </Paper>
 
@@ -3770,6 +3839,31 @@ const CreateProposalPage = () => {
       </Dialog>
 
       {/* Snackbar for notifications */}
+      {/* Requested changes that look untouched (#264): ask before resubmitting. */}
+      <Dialog open={Boolean(untouchedConfirm)} onClose={() => setUntouchedConfirm(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>
+          {untouchedConfirm?.length === 1 ? 'One requested change looks untouched' : `${untouchedConfirm?.length || 0} requested changes look untouched`}
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1.5, color: '#334155' }}>
+            The fields these changes are about are the same as in the version that was sent back. You can still resubmit; adding a note on the change helps the reviewer understand why.
+          </Typography>
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {(untouchedConfirm || []).map((r) => <li key={r.text}><Typography variant="body2">{r.text}</Typography></li>)}
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setUntouchedConfirm(null)} sx={{ textTransform: 'none', fontWeight: 700, color: PURPLE }}>Go back and edit</Button>
+          <Button
+            variant="contained"
+            onClick={() => { setUntouchedConfirm(null); handleSubmitProposal({ confirmedUntouched: true }); }}
+            sx={{ textTransform: 'none', fontWeight: 700, bgcolor: PURPLE, boxShadow: 'none' }}
+          >
+            Resubmit anyway
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar
         open={snackbar.open}
         autoHideDuration={6000}
