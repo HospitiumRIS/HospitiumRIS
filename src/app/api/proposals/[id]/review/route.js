@@ -6,6 +6,7 @@ import { logApiActivity, getRequestMetadata } from '../../../../../utils/activit
 import { notifyProposalOwner } from '../../../../../lib/proposal-review-comms.js';
 import { syncReviewPipelineWithDecision } from '../../../../../lib/proposal-review-pipeline.js';
 import { closeVersionWithDecision } from '../../../../../lib/proposal-versions-server.js';
+import { normalizeItems } from '../../../../../lib/revision-items.js';
 import { ETHICS_LINK_INCLUDE, approvalBlockedByEthics, proposalEthicsGate } from '../../../../../lib/ethics-gate.js';
 import { loadProposalFormConfig } from '../../../../../lib/proposal-questions-server.js';
 
@@ -104,6 +105,7 @@ export async function POST(request, { params }) {
             proposalVersion = await closeVersionWithDecision(prisma, id, {
                 decision,
                 requirements: decision === 'requires_revision' ? revisionRequirements : '',
+                items: decision === 'requires_revision' ? normalizeItems(body.revisionItems) : null,
                 comments: overallComments,
                 reason: decision === 'rejected' ? rejectionReason : '',
                 byId: ctx.user?.id || null,

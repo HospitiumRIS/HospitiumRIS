@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { proposalReviewContext } from '@/lib/review-access-server';
 import { listVersions } from '../../../../../lib/proposal-versions-server.js';
 import { pendingRevision } from '../../../../../lib/proposal-versions.js';
+import { revisionItems } from '../../../../../lib/revision-items.js';
 
 /**
  * GET: the proposal's versions (#239), oldest first, with what changed, the
@@ -25,7 +26,16 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       versions,
       pendingRevision: pending
-        ? { versionNumber: pending.version.versionNumber, requirements: pending.requirements, requestedBy: pending.version.decision?.byName || null, requestedAt: pending.version.decidedAt || null }
+        ? {
+          versionNumber: pending.version.versionNumber,
+          requirements: pending.requirements,
+          // Requested changes with the fields they are about (#264), and the version
+          // they are compared with, so the form can tell which are done.
+          items: revisionItems(pending.version.decision || {}),
+          baseSnapshot: pending.version.snapshot || {},
+          requestedBy: pending.version.decision?.byName || null,
+          requestedAt: pending.version.decidedAt || null,
+        }
         : null,
       draftResponses: pending ? (proposal?.revisionResponses || {}) : {},
     });

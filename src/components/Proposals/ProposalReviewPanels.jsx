@@ -11,12 +11,15 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { REVISION_TARGETS, suggestTargets } from '@/lib/revision-items';
+import { splitRequirements } from '@/lib/proposal-versions';
 import {
   Alert,
   Autocomplete,
   Box,
   Button,
   Chip,
+  MenuItem,
   CircularProgress,
   Drawer,
   IconButton,
@@ -310,6 +313,8 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [touched, setTouched] = useState(false);
+  // Requested changes tied to proposal fields (#264); keyed by line text, defaults suggested.
+  const [targetOverrides, setTargetOverrides] = useState({});
 
   useEffect(() => {
     if (open) {
@@ -324,6 +329,8 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
   const selected = DECISIONS.find((item) => item.value === decision) || null;
   const commentsOk = comments.trim().length >= MIN_COMMENT_LENGTH;
   const extraOk = !selected?.extraLabel || extra.trim().length > 0;
+  const revisionLines = decision === 'requires_revision' ? splitRequirements(extra) : [];
+  const targetsFor = (text) => targetOverrides[text] ?? suggestTargets(text);
   // Ethics gate (#232): warn on approval; in BLOCK mode a blocking gap stops it.
   const ethicsGap = decision === 'approved' && ethicsGate && ethicsGate.code !== 'OK' && ethicsGate.code !== 'NOT_REQUIRED';
   const ethicsBlocks = ethicsGap && ethicsGateMode === 'BLOCK' && ethicsGate.blocking;
@@ -343,6 +350,7 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
           overallComments: comments.trim(),
           rejectionReason: decision === 'rejected' ? extra.trim() : '',
           revisionRequirements: decision === 'requires_revision' ? extra.trim() : '',
+          revisionItems: decision === 'requires_revision' ? revisionLines.map((text) => ({ text, targets: targetsFor(text) })) : undefined,
           recommendation: comments.trim(),
           reviewer: reviewerName || 'Research administrator',
           reviewDate: new Date().toISOString(),
@@ -489,6 +497,43 @@ export function RecordDecisionPanel({ open, onClose, proposalId, proposalTitle, 
               helperText={touched && !extraOk ? `${selected.extraLabel} is required.` : ' '}
               sx={{ bgcolor: 'white' }}
             />
+            {revisionLines.length ? (
+              <Box sx={{ mt: 0.5, p: 1.5, borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid', borderColor: 'divider' }}>
+                <Typography variant="caption" sx={{ fontWeight: 800, color: '#475569', display: 'block' }}>
+                  What each change is about
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  The researcher&apos;s edits to these parts tick the change off automatically. Leave a change untagged if it is general.
+                </Typography>
+                <Stack spacing={1}>
+                  {revisionLines.map((text) => (
+                    <TextField
+                      key={text}
+                      select
+                      size="small"
+                      fullWidth
+                      label={text.length > 70 ? `${text.slice(0, 70)}…` : text}
+                      value={targetsFor(text)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setTargetOverrides((prev) => ({ ...prev, [text]: typeof v === 'string' ? v.split(',') : v }));
+                      }}
+                      SelectProps={{
+                        multiple: true,
+                        displayEmpty: true,
+                        renderValue: (keys) => (keys.length
+                          ? <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>{keys.map((k) => <Chip key={k} size="small" label={REVISION_TARGETS.find((t) => t.key === k)?.label || k} sx={{ height: 20 }} />)}</Stack>
+                          : <Typography variant="body2" color="text.secondary">General (not tied to a field)</Typography>),
+                      }}
+                      InputLabelProps={{ shrink: true }}
+                      sx={{ bgcolor: 'white' }}
+                    >
+                      {REVISION_TARGETS.map((t) => <MenuItem key={t.key} value={t.key}>{t.label}</MenuItem>)}
+                    </TextField>
+                  ))}
+                </Stack>
+              </Box>
+            ) : null}
           </Box>
         ) : null}
 

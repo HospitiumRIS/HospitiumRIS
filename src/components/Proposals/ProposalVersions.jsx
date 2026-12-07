@@ -88,14 +88,31 @@ function Changes({ changes }) {
   );
 }
 
+const ITEM_STATUS = {
+  changed: { label: 'Changed', bg: '#dcfce7', fg: '#166534' },
+  unchanged: { label: 'Not changed', bg: '#fef3c7', fg: '#92400e' },
+  general: { label: 'General', bg: '#f1f5f9', fg: '#475569' },
+};
+
+function ItemStatusChip({ status, sx }) {
+  const m = ITEM_STATUS[status];
+  if (!m) return null;
+  return <Chip size="small" label={m.label} sx={{ height: 20, fontWeight: 700, bgcolor: m.bg, color: m.fg, ...sx }} />;
+}
+
+/** The requested changes on a resubmitted version: tracked status, and any note (#264). */
 function Responses({ responses }) {
   if (!responses?.length) return null;
   return (
     <Stack spacing={1}>
       {responses.map((r, i) => (
         <Box key={i} sx={{ p: 1.25, borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid', borderColor: 'divider' }}>
-          <Typography variant="caption" sx={{ fontWeight: 800, color: '#92400e' }}>Asked: {r.requirement}</Typography>
-          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: '#334155', mt: 0.25 }}>{r.response || '—'}</Typography>
+          <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+            <Typography variant="body2" sx={{ fontWeight: 700, color: INK }}>{r.requirement}</Typography>
+            <ItemStatusChip status={r.status} sx={{ flexShrink: 0 }} />
+          </Stack>
+          {r.changedFields?.length ? <Typography variant="caption" color="text.secondary">Changed: {r.changedFields.join(', ')}</Typography> : null}
+          {r.response ? <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: '#334155', mt: 0.5, pl: 1, borderLeft: '3px solid #e2e8f0' }}>{r.response}</Typography> : null}
         </Box>
       ))}
     </Stack>
@@ -162,7 +179,7 @@ function VersionRow({ version, open, onToggle, onView, latest }) {
             <Stack spacing={1.5} sx={{ mt: 1 }}>
               {version.responses?.length ? (
                 <Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.75 }}>Researcher&apos;s response to the requested changes</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.75 }}>Requested changes</Typography>
                   <Responses responses={version.responses} />
                 </Box>
               ) : null}
@@ -205,38 +222,115 @@ export function ProposalVersionsCard({ versions = [], sx, title = 'Versions', co
   );
 }
 
-/**
- * For the researcher, on the edit pages: what the office asked for, with a box to say
- * what was changed for each. value is { "0": "...", ... }.
- */
-export function RevisionResponsePanel({ pending, value = {}, onChange, missing = [], sx }) {
-  if (!pending?.requirements?.length) return null;
-  const set = (i, text) => onChange({ ...value, [i]: text });
+/** One requested change, with its tracked status and an optional note (#264). */
+function RevisionItemRow({ item, index, note, onNote, onGoToStep, stepLabel, compact = false }) {
+  const [noteOpen, setNoteOpen] = useState(Boolean(note));
   return (
-    <Paper id="revision-responses" sx={{ p: 2.5, borderRadius: 2.5, border: '1px solid #fcd34d', bgcolor: '#fffbeb', boxShadow: 'none', ...sx }}>
-      <Typography sx={{ fontWeight: 800, color: '#92400e' }}>Respond to the requested changes</Typography>
-      <Typography variant="body2" sx={{ color: '#78350f', mb: 1.5 }}>
-        {pending.requestedBy ? `${pending.requestedBy} asked for revisions` : 'The research office asked for revisions'}{pending.requestedAt ? ` on ${fmt(pending.requestedAt)}` : ''}.
-        {' '}Make the changes in the proposal, then say what you changed for each point. Your resubmission becomes v{pending.versionNumber + 1}.
-      </Typography>
-      {missing.length ? <Alert severity="warning" sx={{ mb: 1.5 }}>Add a response to each point before resubmitting ({missing.length} missing).</Alert> : null}
-      <Stack spacing={1.5}>
-        {pending.requirements.map((req, i) => (
-          <Box key={i} sx={{ p: 1.5, borderRadius: 1.5, bgcolor: 'white', border: '1px solid', borderColor: missing.includes(i) ? '#f59e0b' : 'divider' }}>
-            <Typography variant="body2" sx={{ fontWeight: 700, color: INK, mb: 1 }}>{pending.requirements.length > 1 ? `${i + 1}. ` : ''}{req}</Typography>
-            <TextField
-              fullWidth
-              multiline
-              minRows={2}
-              size="small"
-              placeholder="What you changed, and where"
-              value={value?.[i] ?? ''}
-              onChange={(e) => set(i, e.target.value)}
-              error={missing.includes(i)}
-            />
-          </Box>
-        ))}
+    <Box sx={{ p: compact ? 1.25 : 1.5, borderRadius: 1.5, bgcolor: 'white', border: '1px solid', borderColor: item.status === 'unchanged' ? '#fcd34d' : 'divider' }}>
+      <Stack direction="row" spacing={1} alignItems="flex-start">
+        <Typography variant="body2" sx={{ fontWeight: 700, color: INK, flex: 1 }}>{item.text}</Typography>
+        <ItemStatusChip status={item.status} sx={{ flexShrink: 0 }} />
       </Stack>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        {item.status === 'changed' ? `Changed: ${item.changedFields.join(', ')}`
+          : item.status === 'unchanged' ? 'Make this change in the proposal; it is ticked off automatically.'
+            : 'Not tied to a field: make the change, and add a note if it helps the reviewer.'}
+      </Typography>
+      <Stack direction="row" spacing={1.5} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+        {onGoToStep && stepLabel ? (
+          <Button size="small" onClick={onGoToStep} sx={{ px: 0, minWidth: 0, textTransform: 'none', fontWeight: 700, color: PURPLE }}>Go to {stepLabel}</Button>
+        ) : null}
+        {!noteOpen ? (
+          <Button size="small" onClick={() => setNoteOpen(true)} sx={{ px: 0, minWidth: 0, textTransform: 'none', fontWeight: 700, color: '#64748b' }}>Add a note for the reviewer</Button>
+        ) : null}
+      </Stack>
+      {noteOpen ? (
+        <TextField
+          fullWidth
+          multiline
+          minRows={2}
+          size="small"
+          placeholder="Optional: explain the change, or why you did it differently"
+          value={note || ''}
+          onChange={(e) => onNote(index, e.target.value)}
+          sx={{ mt: 0.75 }}
+        />
+      ) : null}
+    </Box>
+  );
+}
+
+/**
+ * For the researcher, on the edit pages (#264): a slim bar with the requested changes
+ * and how many are done, expanding to the list. Status comes from the edits; notes are
+ * optional. statuses: itemStatuses(...); notes: { [index]: text }.
+ */
+export function RevisionChecklist({ pending, statuses = [], notes = {}, onNotesChange, onGoToStep, stepLabels = [], sx }) {
+  const storageKey = pending ? `hospitium_revision_open_${pending.versionNumber}` : null;
+  const [open, setOpen] = useState(() => {
+    try { return !storageKey || sessionStorage.getItem(storageKey) !== 'closed'; } catch { return true; }
+  });
+  if (!pending || !statuses.length) return null;
+  const tracked = statuses.filter((s) => s.status !== 'general');
+  const done = tracked.filter((s) => s.status === 'changed').length;
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try { if (storageKey) sessionStorage.setItem(storageKey, next ? 'open' : 'closed'); } catch { /* storage unavailable */ }
+  };
+  const setNote = (i, text) => onNotesChange?.({ ...notes, [i]: text });
+  return (
+    <Paper id="revision-responses" sx={{ borderRadius: 2.5, border: '1px solid #fcd34d', bgcolor: '#fffbeb', boxShadow: 'none', overflow: 'hidden', ...sx }}>
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 1.25, cursor: 'pointer' }} onClick={toggle}>
+        <HistoryIcon sx={{ color: '#b45309' }} fontSize="small" />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 800, color: '#92400e' }}>
+            Revisions requested{pending.requestedBy ? ` by ${pending.requestedBy}` : ''} · {statuses.length} change{statuses.length === 1 ? '' : 's'}
+            {tracked.length ? ` · ${done} of ${tracked.length} done` : ''}
+          </Typography>
+          <Typography variant="caption" sx={{ color: '#78350f' }}>
+            Make the changes in the proposal; they are tracked automatically. Your resubmission becomes v{pending.versionNumber + 1}.
+          </Typography>
+        </Box>
+        <Button size="small" endIcon={open ? <LessIcon /> : <MoreIcon />} sx={{ textTransform: 'none', fontWeight: 700, color: '#92400e', flexShrink: 0 }}>
+          {open ? 'Hide' : 'Show'}
+        </Button>
+      </Stack>
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={1} sx={{ px: 2, pb: 2 }}>
+          {statuses.map((item, i) => {
+            const step = item.steps?.[0];
+            return (
+              <RevisionItemRow
+                key={i}
+                item={item}
+                index={i}
+                note={notes?.[i]}
+                onNote={setNote}
+                stepLabel={step !== undefined ? stepLabels[step] : null}
+                onGoToStep={step !== undefined && onGoToStep ? () => onGoToStep(step) : null}
+              />
+            );
+          })}
+        </Stack>
+      </Collapse>
     </Paper>
+  );
+}
+
+/** The requested changes that belong to one step, shown above its fields (#264). */
+export function StepRevisionNotes({ statuses = [], step, notes = {}, onNotesChange, sx }) {
+  const here = statuses.map((s, i) => ({ s, i })).filter(({ s }) => (s.steps || []).includes(step));
+  if (!here.length) return null;
+  const setNote = (i, text) => onNotesChange?.({ ...notes, [i]: text });
+  return (
+    <Box sx={{ p: 1.5, mb: 2.5, borderRadius: 2, bgcolor: '#fffbeb', border: '1px solid #fcd34d', ...sx }}>
+      <Typography variant="caption" sx={{ fontWeight: 800, color: '#92400e', display: 'block', mb: 1 }}>
+        Requested in this step
+      </Typography>
+      <Stack spacing={1}>
+        {here.map(({ s, i }) => <RevisionItemRow key={i} item={s} index={i} note={notes?.[i]} onNote={setNote} compact />)}
+      </Stack>
+    </Box>
   );
 }
