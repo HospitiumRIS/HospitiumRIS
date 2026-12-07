@@ -36,6 +36,7 @@ import { useThemeMode } from '@/components/ThemeProvider';
 import { useAuth } from '@/components/AuthProvider';
 import { useTranslation } from 'react-i18next';
 import { StepHeader, Field } from '@/components/Registration/FormKit';
+import { POST_LOGIN_REDIRECT_KEY, isSafeRedirect } from '@/lib/area-access';
 
 // Client-side activity logging helper
 const logClientActivity = (action, data = {}) => {
@@ -105,8 +106,12 @@ const NoSSR = ({ children, fallback = null }) => {
     const urlParams = new URLSearchParams(window.location.search);
     const redirect = urlParams.get('redirect');
     const emailFromInvite = urlParams.get('email');
-    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('://')) {
+    if (redirect && isSafeRedirect(redirect)) {
       setPostLoginRedirect(redirect);
+      // Kept for the ORCID sign-in, which leaves the site and comes back (#245).
+      try { sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, redirect); } catch { /* storage unavailable */ }
+    } else {
+      try { sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY); } catch { /* storage unavailable */ }
     }
     if (emailFromInvite) {
       setFormData(prev => ({ ...prev, email: emailFromInvite }));
@@ -229,6 +234,7 @@ const NoSSR = ({ children, fallback = null }) => {
         });
         
         // Redirect to role-specific dashboard, or a safe invite destination
+        try { sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY); } catch { /* storage unavailable */ }
         router.push(postLoginRedirect || data.dashboardRoute);
       } else {
         // Log login failure

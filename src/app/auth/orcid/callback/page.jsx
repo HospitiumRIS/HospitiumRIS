@@ -11,6 +11,7 @@ import {
   LockClock as InactiveIcon,
 } from '@mui/icons-material';
 import Image from 'next/image';
+import { POST_LOGIN_REDIRECT_KEY, isSafeRedirect } from '@/lib/area-access';
 
 const PURPLE = '#8b6cbc';
 const ORCID_GREEN = '#A6CE39';
@@ -177,7 +178,10 @@ function OrcidCallbackContent() {
         if (loginRes.ok && login.success) {
           setStep(2);
           setTimeout(() => {
-            window.location.href = login.dashboardRoute || '/dashboard';
+            // Back to the page that sent the user to sign in, if any (#245).
+            let back = null;
+            try { back = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY); sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY); } catch { /* storage unavailable */ }
+            window.location.href = (back && isSafeRedirect(back) ? back : null) || login.dashboardRoute || '/dashboard';
           }, 400);
           return;
         }
