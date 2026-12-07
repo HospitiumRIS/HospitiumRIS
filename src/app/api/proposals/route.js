@@ -9,6 +9,8 @@ import { collectBudgetDocuments, persistProposalBudgetFields } from '../../../li
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../lib/proposal-review-pipeline.js';
 import { summarizeReview } from '../../../lib/proposal-next-step.js';
 import { ETHICS_LINK_INCLUDE, ethicsSummary } from '../../../lib/ethics-gate.js';
+import { submissionError } from '../../../lib/proposal-requirements.js';
+import { canAccessEthicsApplication } from '../../../lib/ethics-access.js';
 import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
 
 
@@ -168,6 +170,22 @@ export async function POST(request) {
             return NextResponse.json({ success: false, error: upload.error }, { status: 400 });
         }
 
+        // Required fields (#246): a new full-form proposal sent straight for review.
+        if (createStatus !== 'DRAFT' && proposalData.submissionRoute !== 'UPLOAD') {
+            const incomplete = submissionError(proposalData);
+            if (incomplete) return NextResponse.json({ success: false, ...incomplete }, { status: 400 });
+        }
+        // Linked ethics application (#257): one this user may see.
+        if (proposalData.linkedEthicsApplicationId) {
+            const app = await prisma.ethicsApplication.findUnique({
+                where: { id: proposalData.linkedEthicsApplicationId },
+                select: { id: true, userId: true },
+            });
+            if (!app || !(await canAccessEthicsApplication(prisma, user, app))) {
+                return NextResponse.json({ success: false, error: 'That ethics application cannot be linked to this proposal.' }, { status: 400 });
+            }
+        }
+
         let proposal = await prisma.proposal.create({
             data: {
                 // Core Information
@@ -202,6 +220,7 @@ export async function POST(request) {
                 consentProcedures: proposalData.consentProcedures,
                 dataSecurityMeasures: proposalData.dataSecurityMeasures,
                 ethicsApprovalStatus: proposalData.ethicsApprovalStatus,
+                ethicsExemptionReason: proposalData.ethicsApprovalStatus === 'Not Required' ? String(proposalData.ethicsExemptionReason || '').trim() || null : null,
                 ethicsApprovalReference: proposalData.ethicsApprovalReference,
                 ethicsCommittee: proposalData.ethicsCommittee,
                 approvalDate: proposalData.approvalDate ? new Date(proposalData.approvalDate) : null,

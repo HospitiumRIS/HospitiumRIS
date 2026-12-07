@@ -44,7 +44,10 @@ export function ethicsGate(app, proposal = {}, now = new Date()) {
   const out = (code, message, extra = {}) => ({ code, ...ETHICS_GATE_CODES[code], message, expiry: expiry ? expiry.toISOString() : null, daysLeft, ...extra });
 
   if (!raw) return out('MISSING', 'Link an ethics approval before the project starts work with participants or their data.');
-  if (s.includes('NOT_REQUIRED') || s.includes('EXEMPT')) return out('NOT_REQUIRED', 'The study was declared exempt from ethics review.');
+  if (s.includes('NOT_REQUIRED') || s.includes('EXEMPT')) {
+    const reason = String(proposal?.ethicsExemptionReason || '').trim();
+    return out('NOT_REQUIRED', reason ? `The researcher says ethics review is not required: ${reason}` : 'The study was declared exempt from ethics review.');
+  }
   if (s.includes('REJECT')) return out('REJECTED', 'The ethics committee did not approve this study.');
   if (s === 'EXPIRED' || (daysLeft !== null && daysLeft < 0)) {
     return out('EXPIRED', `Expired${expiry ? ` on ${fmt(expiry)}` : ''}. Work with participants must pause until it is renewed.`);

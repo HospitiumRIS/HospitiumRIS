@@ -56,6 +56,7 @@ export const PROPOSAL_VERSION_FIELDS = [
   { key: 'ethicsApprovalStatus', label: 'Ethics approval status', type: 'text' },
   { key: 'ethicsApprovalReference', label: 'Ethics approval reference', type: 'text' },
   { key: 'ethicsCommittee', label: 'Ethics committee', type: 'text' },
+  { key: 'ethicsExemptionReason', label: 'Why ethics review is not required', type: 'text' },
   { key: 'ethicsDocuments', label: 'Ethics documents', type: 'files' },
   { key: 'dataManagementPlan', label: 'Data management plan', type: 'files' },
   { key: 'publicationRelevance', label: 'Related publications', type: 'text' },

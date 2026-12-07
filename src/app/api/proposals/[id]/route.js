@@ -15,11 +15,22 @@ import { answersErrorBody, checkUploadRoute, loadProposalFormConfig, prepareProp
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
 import { checkResubmission } from '../../../../lib/proposal-versions-server.js';
 import { submissionError } from '../../../../lib/proposal-requirements.js';
+import { canAccessEthicsApplication } from '../../../../lib/ethics-access.js';
 
 const prisma = new PrismaClient();
 
 const SUBMIT_FROM = ['DRAFT', 'REVISION_REQUESTED'];
 const SUBMIT_TO = ['SUBMITTED', 'UNDER_REVIEW'];
+
+// The proposal's copy of a linked application's status (read by older screens).
+const linkedStatusLabel = (status) => {
+    const s = String(status || '').toUpperCase();
+    if (s === 'APPROVED') return 'Approved';
+    if (s.includes('CONDITION')) return 'Conditionally approved';
+    if (s === 'EXPIRED') return 'Expired';
+    if (s === 'REJECTED') return 'Rejected';
+    return 'Submitted';
+};
 
 /**
  * Status a PUT may set. Institution and global admins keep the previous behaviour
@@ -97,7 +108,6 @@ export async function GET(request, { params }) {
                                 conditionsMet: true,
                                 submittedDate: true,
                                 source: true,
-                                approvalConditions: true,
                                 documents: true,
                                 researchSummary: true,
                                 consentProcess: true,
@@ -365,6 +375,21 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ success: false, error: upload.error }, { status: 400 });
         }
 
+        // Linked ethics application (#257): it must be one this user may see, and the
+        // proposal's ethics fields are taken from it, not from what the browser sent.
+        const linkRequested = Object.prototype.hasOwnProperty.call(proposalData, 'linkedEthicsApplicationId');
+        const linkId = proposalData.linkedEthicsApplicationId || null;
+        let linkedApp = null;
+        if (linkId) {
+            linkedApp = await prisma.ethicsApplication.findUnique({
+                where: { id: linkId },
+                select: { id: true, userId: true, status: true, referenceNumber: true, committeeName: true, approvalDate: true },
+            });
+            if (!linkedApp || !(await canAccessEthicsApplication(prisma, auth.user, linkedApp))) {
+                return NextResponse.json({ success: false, error: 'That ethics application cannot be linked to this proposal.' }, { status: 400 });
+            }
+        }
+
         // Required fields (#246): a full-form proposal is complete before it goes to review.
         // Checked before any file is stored, so a refused submit leaves nothing behind.
         if (SUBMIT_TO.includes(nextStatus) && (proposalData.submissionRoute || existingProposal.submissionRoute) !== 'UPLOAD') {
@@ -425,10 +450,16 @@ export async function PUT(request, { params }) {
             ethicalConsiderationsOverview: proposalData.ethicalConsiderationsOverview,
             consentProcedures: proposalData.consentProcedures,
             dataSecurityMeasures: proposalData.dataSecurityMeasures,
-            ethicsApprovalStatus: proposalData.ethicsApprovalStatus,
-            ethicsApprovalReference: proposalData.ethicsApprovalReference,
-            ethicsCommittee: proposalData.ethicsCommittee,
-            approvalDate: proposalData.approvalDate ? new Date(proposalData.approvalDate) : null,
+            ethicsApprovalStatus: linkedApp ? linkedStatusLabel(linkedApp.status) : proposalData.ethicsApprovalStatus,
+            ethicsApprovalReference: linkedApp ? linkedApp.referenceNumber : proposalData.ethicsApprovalReference,
+            ethicsCommittee: linkedApp ? linkedApp.committeeName : proposalData.ethicsCommittee,
+            approvalDate: linkedApp ? linkedApp.approvalDate : (proposalData.approvalDate ? new Date(proposalData.approvalDate) : null),
+            // Ethics not required (#247): the researcher's reason, shown to the office.
+            ...(Object.prototype.hasOwnProperty.call(proposalData, 'ethicsExemptionReason') && {
+                ethicsExemptionReason: String(proposalData.ethicsApprovalStatus || '') === 'Not Required'
+                    ? String(proposalData.ethicsExemptionReason || '').trim() || null
+                    : null,
+            }),
             publicationRelevance: proposalData.publicationRelevance,
             status: nextStatus,
             updatedAt: new Date()
@@ -492,7 +523,17 @@ export async function PUT(request, { params }) {
             }
         }
 
-        if (proposalData.linkedEthicsApplicationId) {
+        // One linked application at a time; unlinking in the form removes the link (#257).
+        if (linkRequested) {
+            try {
+                await prisma.proposalEthicsLink.deleteMany({
+                    where: { proposalId: id, ...(linkId ? { ethicsApplicationId: { not: linkId } } : {}) },
+                });
+            } catch (err) {
+                console.error('Failed to remove old ethics links:', err);
+            }
+        }
+        if (linkId) {
             try {
                 await prisma.proposalEthicsLink.upsert({
                     where: {

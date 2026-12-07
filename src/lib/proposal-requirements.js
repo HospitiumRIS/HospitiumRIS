@@ -46,11 +46,34 @@ export const PROPOSAL_REQUIREMENTS = [
   { key: 'methodology', label: 'Research methods', step: 1, check: (p) => hasText(p.methodology) },
   { key: 'abstract', label: 'Abstract', step: 1, check: (p) => hasText(p.abstract) },
   { key: 'fundingSource', label: 'Funding source', step: 3, check: (p) => hasText(p.fundingSource) },
+  // Ethics position (#247): linked, not applied yet, or not required (with a reason).
+  { key: 'ethics', label: 'Ethics approval: link it, or say it is not applied yet or not required', step: 4, check: (p) => ethicsStated(p) },
+  // Only asked when the study is declared not to need ethics review.
+  { key: 'ethicsExemptionReason', label: 'Why ethics review is not required', step: 4, applies: (p) => ethicsStatus(p) === 'NOT_REQUIRED', check: (p) => hasText(p.ethicsExemptionReason) },
 ];
 
+/** The ethics position a proposal states (#247), from its link or its own field. */
+export function ethicsStatus(p = {}) {
+  if (p.linkedEthicsApplicationId) return 'LINKED';
+  const s = String(p.ethicsApprovalStatus || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('not required') || s.includes('exempt')) return 'NOT_REQUIRED';
+  if (s === 'pending' || s.includes('not applied')) return 'PENDING';
+  return 'LINKED'; // Approved / Submitted: written when an application is linked
+}
+
+const ethicsStated = (p) => {
+  // A form that chose "link" but has not linked anything yet is not done.
+  if (p.ethicsChoice === 'link' && !p.linkedEthicsApplicationId) return false;
+  return Boolean(ethicsStatus(p));
+};
+
 /** Requirements that are not met: [{ key, label, step }]. */
+const applicable = (p) => PROPOSAL_REQUIREMENTS.filter((r) => !r.applies || r.applies(p));
+
 export function missingRequirements(proposal = {}) {
-  return PROPOSAL_REQUIREMENTS.filter((r) => !r.check(proposal || {})).map(({ key, label, step }) => ({ key, label, step }));
+  const p = proposal || {};
+  return applicable(p).filter((r) => !r.check(p)).map(({ key, label, step }) => ({ key, label, step }));
 }
 
 /** Missing requirements grouped by step: { [step]: [...] }. */
@@ -62,7 +85,7 @@ export function missingByStep(proposal = {}) {
 
 /** Share of requirements met, 0–100 (what "% complete" shows). */
 export function completionPercent(proposal = {}) {
-  const total = PROPOSAL_REQUIREMENTS.length;
+  const total = applicable(proposal || {}).length;
   return Math.round(((total - missingRequirements(proposal).length) / total) * 100);
 }
 

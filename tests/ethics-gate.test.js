@@ -70,3 +70,25 @@ describe('ethics gate (#232)', () => {
     assert.match(src, /approvalBlockedByEthics\(proposalEthicsGate\(proposal\), config\.ethicsGate\)/);
   });
 });
+
+describe('ethics not required: the reason reaches the office (#247)', () => {
+  it('shows the researcher reason in the gate message', () => {
+    const g = ethicsGate(null, { ethicsApprovalStatus: 'Not Required', ethicsExemptionReason: 'Desk review of published data' }, NOW);
+    assert.equal(g.code, 'NOT_REQUIRED');
+    assert.match(g.message, /Desk review of published data/);
+  });
+});
+
+describe('linked ethics in the proposal routes (#257)', () => {
+  it('PUT checks access, takes status from the application and removes old links', () => {
+    const src = readFileSync('src/app/api/proposals/[id]/route.js', 'utf8');
+    assert.match(src, /canAccessEthicsApplication\(prisma, auth\.user, linkedApp\)/);
+    assert.match(src, /ethicsApprovalStatus: linkedApp \? linkedStatusLabel\(linkedApp\.status\)/);
+    assert.match(src, /proposalEthicsLink\.deleteMany/);
+  });
+  it('POST checks access before linking and requires fields when submitting', () => {
+    const src = readFileSync('src/app/api/proposals/route.js', 'utf8');
+    assert.match(src, /canAccessEthicsApplication\(prisma, user, app\)/);
+    assert.match(src, /submissionError\(proposalData\)/);
+  });
+});

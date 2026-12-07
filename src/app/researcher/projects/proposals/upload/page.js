@@ -124,6 +124,7 @@ function UploadProposalPage() {
         totalBudgetAmount: p.totalBudgetAmount ?? '', budgetCurrency: p.budgetCurrency || 'USD',
         ethicsChoice: p.linkedEthicsApplicationId ? 'link' : p.ethicsApprovalStatus === 'Not Required' ? 'none' : 'pending',
         linkedEthicsApplicationId: p.linkedEthicsApplicationId || '',
+        ethicsExemptionReason: p.ethicsExemptionReason || '',
         customAnswers: p.customAnswers && typeof p.customAnswers === 'object' ? p.customAnswers : {},
       });
       setDoc(p.proposalDocument || null);
@@ -172,6 +173,7 @@ function UploadProposalPage() {
     budgetCurrency: form.budgetCurrency || 'USD',
     ethicsApprovalStatus: form.ethicsChoice === 'link' ? (ethicsApp?.status === 'APPROVED' ? 'Approved' : 'Submitted') : form.ethicsChoice === 'none' ? 'Not Required' : 'Pending',
     linkedEthicsApplicationId: form.ethicsChoice === 'link' ? form.linkedEthicsApplicationId || null : null,
+    ethicsExemptionReason: form.ethicsChoice === 'none' ? (form.ethicsExemptionReason || '').trim() : null,
     milestones: [], deliverables: [], researchAreas: [],
     customAnswers: Object.fromEntries(Object.entries(form.customAnswers || {}).filter(([, v]) => !isFile(v))),
     revisionResponses: responses || undefined,
@@ -375,6 +377,19 @@ function UploadProposalPage() {
                 <RadioGroup row value={form.ethicsChoice} onChange={(e) => set('ethicsChoice', e.target.value)}>
                   {ETHICS_CHOICES.map((c) => <FormControlLabel key={c.value} value={c.value} control={<Radio sx={{ '&.Mui-checked': { color: PURPLE } }} />} label={c.label} />)}
                 </RadioGroup>
+                {form.ethicsChoice === 'none' ? (
+                  <TextField
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    label="Why is ethics review not needed?"
+                    placeholder="e.g. desk review of published, anonymised data; no participants or personal data"
+                    value={form.ethicsExemptionReason || ''}
+                    onChange={(e) => set('ethicsExemptionReason', e.target.value)}
+                    helperText="The research office sees this reason and may ask for an ethics review anyway."
+                    sx={{ ...focusSx, mt: 1 }}
+                  />
+                ) : null}
                 {form.ethicsChoice === 'link' ? (
                   <TextField select fullWidth label="Ethics application" value={form.linkedEthicsApplicationId} onChange={(e) => set('linkedEthicsApplicationId', e.target.value)} helperText={ethicsApps.length ? ' ' : 'You have no submitted ethics applications yet.'} sx={{ ...focusSx, mt: 1 }}>
                     {ethicsApps.map((a) => <MenuItem key={a.id} value={a.id}>{[a.referenceNumber, a.title].filter(Boolean).join(' · ')} ({String(a.status).toLowerCase().replace(/_/g, ' ')})</MenuItem>)}
