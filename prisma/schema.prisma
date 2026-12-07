@@ -750,6 +750,7 @@ model Manuscript {
 
   // Document Content
   content   String? @db.Text // Store the manuscript content (HTML/JSON from TipTap)
+  importSource Json? // Started from a Word document (#270): { fileId, fileName, sizeBytes, importedAt, report }
   wordCount Int?    @default(0) // Cache word count for performance
 
   // Creation Info
@@ -3198,6 +3199,8 @@ enum StoredFileModule {
   INSTITUTION_LOGO
   PROFILE_PHOTO
   PROJECT_EXPENSE_RECEIPT
+  MANUSCRIPT_DOCUMENT
+  MANUSCRIPT_IMAGE
 }
 
 enum FileVisibility {
