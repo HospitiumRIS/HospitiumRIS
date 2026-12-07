@@ -14,6 +14,7 @@ import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../
 import { answersErrorBody, checkUploadRoute, loadProposalFormConfig, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
 import { checkResubmission } from '../../../../lib/proposal-versions-server.js';
+import { submissionError } from '../../../../lib/proposal-requirements.js';
 
 const prisma = new PrismaClient();
 
@@ -362,6 +363,16 @@ export async function PUT(request, { params }) {
         const upload = await checkUploadRoute(prisma, { ...answerArgs, proposal: existingProposal });
         if (upload.error) {
             return NextResponse.json({ success: false, error: upload.error }, { status: 400 });
+        }
+
+        // Required fields (#246): a full-form proposal is complete before it goes to review.
+        // Checked before any file is stored, so a refused submit leaves nothing behind.
+        if (SUBMIT_TO.includes(nextStatus) && (proposalData.submissionRoute || existingProposal.submissionRoute) !== 'UPLOAD') {
+            const incoming = Object.fromEntries(Object.entries(proposalData).filter(([, v]) => v !== undefined));
+            const incomplete = submissionError({ ...existingProposal, ...incoming });
+            if (incomplete) {
+                return NextResponse.json({ success: false, ...incomplete }, { status: 400 });
+            }
         }
 
         // Revision versions (#239): a resubmission answers each change the office asked for.
