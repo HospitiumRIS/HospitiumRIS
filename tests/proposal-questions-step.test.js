@@ -26,3 +26,9 @@ describe('institution questions get their own step (#250)', () => {
     assert.match(page, /setActiveStep\(QUESTIONS_STEP\);/);
   });
 });
+
+describe('step chips number the visible steps (#250 follow-up)', () => {
+  it('a hidden questions step does not leave a gap in the numbers', () => {
+    assert.match(page, /<CheckIcon sx=\{\{ fontSize: 13 \}\} \/> : visibleSteps\.indexOf\(index\) \+ 1\}/);
+  });
+});

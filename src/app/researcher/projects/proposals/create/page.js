@@ -3501,7 +3501,7 @@ const CreateProposalPage = () => {
                       color: isActive || isCompleted ? 'white' : PURPLE,
                     }}
                   >
-                    {isCompleted ? <CheckIcon sx={{ fontSize: 13 }} /> : index + 1}
+                    {isCompleted ? <CheckIcon sx={{ fontSize: 13 }} /> : visibleSteps.indexOf(index) + 1}
                   </Box>
                   <Typography variant="caption" sx={{ fontWeight: 700 }}>
                     {item.label}
