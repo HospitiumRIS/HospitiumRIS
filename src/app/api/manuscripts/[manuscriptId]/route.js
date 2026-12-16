@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { CITATION_STYLES } from '@/utils/citationStyles';
+import { countWords, sanitizeManuscriptUpdate } from '@/lib/manuscript-update';
 import prisma from '@/lib/prisma';
 import { getUserId } from '../../../../lib/auth-server.js';
 
@@ -155,33 +155,12 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    const updateData = await request.json();
-
-    if (updateData.keywords !== undefined) {
-      updateData.keywords = Array.isArray(updateData.keywords)
-        ? updateData.keywords.map((keyword) => String(keyword).trim()).filter(Boolean)
-        : [];
+    // Only the editable fields, checked; anything else is refused (#275)
+    const checked = sanitizeManuscriptUpdate(await request.json().catch(() => null));
+    if (checked.error) {
+      return NextResponse.json({ error: checked.error }, { status: 400 });
     }
-
-    if (updateData.description !== undefined) {
-      updateData.description = updateData.description?.trim() || null;
-    }
-
-    // Only the styles the editor knows
-    if (updateData.citationStyle !== undefined) {
-      const known = CITATION_STYLES.some((style) => style.id === updateData.citationStyle);
-      if (!known) {
-        return NextResponse.json({ error: 'Unknown citation style' }, { status: 400 });
-      }
-    }
-
-    // Lifecycle transitions are validated and audited by the status route
-    if ('status' in updateData) {
-      return NextResponse.json(
-        { error: 'Use POST /api/manuscripts/[manuscriptId]/status to change the workflow stage' },
-        { status: 400 }
-      );
-    }
+    const updateData = checked.data;
 
     // Verify user has permission to update
     const manuscript = await prisma.manuscript.findFirst({
@@ -209,15 +188,7 @@ export async function PATCH(request, { params }) {
     }
 
     // Calculate word count if content is being updated
-    let wordCount = manuscript.wordCount;
-    if (updateData.content !== undefined) {
-      // Simple word count calculation (remove HTML tags and count words)
-      const textContent = updateData.content
-        .replace(/<[^>]*>/g, '') // Remove HTML tags
-        .replace(/\s+/g, ' ') // Normalize whitespace
-        .trim();
-      wordCount = textContent ? textContent.split(' ').length : 0;
-    }
+    const wordCount = updateData.content !== undefined ? countWords(updateData.content) : manuscript.wordCount;
 
     // Prepare update data
     const baseUpdateData = {
