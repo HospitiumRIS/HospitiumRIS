@@ -2,11 +2,10 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { getPageDimensions, DEFAULT_MARGINS, PAGE_GAP } from '../utils/paginationHelper';
+import { planPages } from '../utils/pageLayout';
 
 export const PaginationPluginKey = new PluginKey('pagination');
 
-// Rounding slack so sub-pixel line heights don't push a page break too early
-const HEIGHT_TOLERANCE = 1;
 // Safety valve against a layout that never settles
 const MAX_RELAYOUTS = 6;
 
@@ -100,90 +99,82 @@ export const PageBreak = Node.create({
 });
 
 /**
- * Height of a block as it contributes to the page, modelling the margin
- * collapsing between it and the previous sibling.
- */
-function blockOuterHeight(element, previousMarginBottom) {
-  const style = window.getComputedStyle(element);
-  const marginTop = parseFloat(style.marginTop) || 0;
-  const marginBottom = parseFloat(style.marginBottom) || 0;
-  const height = element.getBoundingClientRect().height;
-
-  return {
-    height: height + Math.max(0, marginTop - previousMarginBottom) + marginBottom,
-    marginBottom,
-  };
-}
-
-/**
- * Walks the top level blocks and works out where the document crosses a page
- * boundary. Returns the spacers needed to push the next block onto the
- * following sheet plus the resulting page count.
+ * Measures the top-level blocks (and table rows) where they are drawn, takes away the
+ * page spacing already inserted to get their natural positions, and plans the pages
+ * from those (#277). Measuring real positions, instead of adding up heights, keeps
+ * small errors from piling up over the pages.
  */
 export function computePageLayout(view, config) {
   const dimensions = getPageDimensions(config.pageSize, config.orientation);
   const margins = { ...DEFAULT_MARGINS, ...(config.margins || {}) };
-  const contentHeight = dimensions.heightPx - margins.top - margins.bottom;
-  // Distance from the bottom of one content area to the top of the next
-  const boundaryHeight = margins.bottom + (config.pageGap ?? PAGE_GAP) + margins.top;
+  const root = view.dom;
+  const rootRect = root.getBoundingClientRect();
+  // Undo any zoom transform: positions are planned in layout pixels
+  const scale = root.offsetHeight > 0 && rootRect.height > 0 ? rootRect.height / root.offsetHeight : 1;
+  const y = (v) => (v - rootRect.top) / scale;
 
-  const spacers = [];
-  const forcedBreaks = [];
-  let pageCount = 1;
-  let used = 0;
-  let previousMarginBottom = 0;
-
-  if (contentHeight <= 0) {
-    return { pageCount: 1, spacers, forcedBreaks };
-  }
-
-  const absorbOverflow = () => {
-    // A single block taller than one page cannot be split, so reserve
-    // enough sheets for it to sit on
-    while (used > contentHeight + HEIGHT_TOLERANCE) {
-      used -= contentHeight;
-      pageCount += 1;
-    }
-  };
+  const blocks = [];
+  let shift = 0; // page spacing currently drawn above the block
+  let prevMarginBottom = 0;
 
   view.state.doc.forEach((node, offset) => {
     const dom = view.nodeDOM(offset);
-
-    if (!dom || dom.nodeType !== 1) {
-      return;
-    }
+    if (!dom || dom.nodeType !== 1) return;
+    const rect = dom.getBoundingClientRect();
 
     if (node.type.name === 'pageBreak') {
-      const remaining = Math.max(0, contentHeight - used);
-      forcedBreaks.push({
-        pos: offset,
-        nodeSize: node.nodeSize,
-        height: remaining + boundaryHeight,
-      });
-      pageCount += 1;
-      used = 0;
-      previousMarginBottom = 0;
+      const top = y(rect.top) - shift;
+      blocks.push({ kind: 'break', pos: offset, nodeSize: node.nodeSize, top, bottom: top });
+      shift += parseFloat(dom.style.height) || 0;
+      prevMarginBottom = 0;
       return;
     }
 
-    const { height, marginBottom } = blockOuterHeight(dom, previousMarginBottom);
-
-    if (used > 0 && used + height > contentHeight + HEIGHT_TOLERANCE) {
-      spacers.push({
-        pos: offset,
-        height: Math.max(0, contentHeight - used) + boundaryHeight,
-      });
-      pageCount += 1;
-      used = height;
-    } else {
-      used += height;
+    const style = window.getComputedStyle(dom);
+    const marginTop = parseFloat(style.marginTop) || 0;
+    const marginBottom = parseFloat(style.marginBottom) || 0;
+    // A spacer drawn before the block, plus the margin collapse it prevents
+    const before = dom.previousElementSibling;
+    if (before && before.classList.contains('page-gap')) {
+      shift += before.offsetHeight + Math.min(prevMarginBottom, marginTop);
     }
 
-    previousMarginBottom = marginBottom;
-    absorbOverflow();
+    let rows = null;
+    let rowGaps = 0;
+    if (node.type.name === 'table') {
+      rows = [];
+      node.forEach((row, rowOffset) => {
+        const pos = offset + 1 + rowOffset;
+        const tr = view.nodeDOM(pos);
+        if (!tr || tr.nodeType !== 1) return;
+        const gap = parseFloat(tr.style.getPropertyValue('--pg-gap')) || 0;
+        const r = tr.getBoundingClientRect();
+        let header = row.childCount > 0;
+        row.forEach((cell) => { if (cell.type.name !== 'tableHeader') header = false; });
+        rows.push({ pos, header, top: y(r.top) - shift - rowGaps, bottom: y(r.bottom) - shift - rowGaps - gap });
+        rowGaps += gap;
+      });
+    }
+
+    blocks.push({
+      kind: rows ? 'table' : 'block',
+      pos: offset,
+      top: y(rect.top) - shift,
+      bottom: y(rect.bottom) - shift - rowGaps,
+      marginTop,
+      marginBottom,
+      rows,
+    });
+    shift += rowGaps;
+    prevMarginBottom = marginBottom;
   });
 
-  return { pageCount, spacers, forcedBreaks };
+  return planPages(blocks, {
+    pageHeight: dimensions.heightPx,
+    pageGap: config.pageGap ?? PAGE_GAP,
+    marginTop: margins.top,
+    marginBottom: margins.bottom,
+  });
 }
 
 function layoutSignature(layout) {
@@ -194,7 +185,10 @@ function layoutSignature(layout) {
   const forced = layout.forcedBreaks
     .map(b => `${b.pos}:${Math.round(b.height)}`)
     .join(',');
-  return `${layout.pageCount}|${spacers}|${forced}`;
+  const rows = (layout.rowBreaks || [])
+    .map(r => `${r.pos}:${Math.round(r.gap)}`)
+    .join(',');
+  return `${layout.pageCount}|${spacers}|${forced}|${rows}`;
 }
 
 function buildDecorations(doc, layout, config) {
@@ -230,6 +224,19 @@ function buildDecorations(doc, layout, config) {
     decorations.push(
       Decoration.node(pos, pos + nodeSize, {
         style: `height: ${height}px;`,
+      })
+    );
+  });
+
+  // Table rows pushed to the next page: extra space above the row's content, with the
+  // end of the sheet and the grey gap drawn over the cells (see .pg-row-break)
+  (layout.rowBreaks || []).forEach(({ pos, gap, paperEnd, gapEnd }) => {
+    const row = doc.nodeAt(pos);
+    if (!row || row.type.name !== 'tableRow') return;
+    decorations.push(
+      Decoration.node(pos, pos + row.nodeSize, {
+        class: 'pg-row-break',
+        style: `--pg-gap: ${gap}px; --pg-paper: ${paperEnd}px; --pg-gap-end: ${gapEnd}px;`,
       })
     );
   });
@@ -307,7 +314,7 @@ class PaginationLayoutView {
       if (layoutSignature(config.layout) !== '') {
         view.dispatch(
           view.state.tr.setMeta(PaginationPluginKey, {
-            layout: { pageCount: 1, spacers: [], forcedBreaks: [] },
+            layout: { pageCount: 1, spacers: [], forcedBreaks: [], rowBreaks: [] },
           })
         );
       }
@@ -372,7 +379,7 @@ export const Pagination = Node.create({
               wordsPerPage: options.wordsPerPage,
               autoCalculate: options.autoCalculate,
               onLayoutChange: options.onLayoutChange,
-              layout: { pageCount: 1, spacers: [], forcedBreaks: [] },
+              layout: { pageCount: 1, spacers: [], forcedBreaks: [], rowBreaks: [] },
               decorations: DecorationSet.empty,
             };
           },
