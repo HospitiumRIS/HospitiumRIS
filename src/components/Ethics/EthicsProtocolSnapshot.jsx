@@ -1,5 +1,6 @@
 'use client';
 
+import { FormResponsesList } from '@/components/Forms/ProposalForms';
 import React, { useMemo, useState } from 'react';
 import { Box, Button, Chip, Paper, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { Description as FileIcon, Visibility as PreviewIcon } from '@mui/icons-material';
@@ -85,6 +86,15 @@ export default function EthicsProtocolSnapshot({ app, version, onPreview }) {
           </Stack>
         ) : <Typography variant="body2" color="text.secondary">No documents attached to this version.</Typography>}
       </Paper>
+      {/* The institution's own forms (#254), at the version they were answered on */}
+      {(app?.formResponses || []).length ? (
+        <FormResponsesList
+          responses={app.formResponses}
+          facts={{ department: app.department ? [app.department] : [], researchArea: app.researchType ? [app.researchType] : [] }}
+          fileHref={(f) => (f?.fileId ? `/api/files/${f.fileId}` : f?.url || null)}
+          onPreview={onPreview ? (f) => onPreview({ ...f, name: f.name }) : undefined}
+        />
+      ) : null}
     </Stack>
   );
 }

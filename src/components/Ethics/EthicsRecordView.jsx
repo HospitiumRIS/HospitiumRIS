@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { FormResponsesList } from '@/components/Forms/ProposalForms';
 import {
   Alert,
   Avatar,
@@ -173,6 +174,8 @@ export default function EthicsRecordView({ audience = 'institution' }) {
     { id: 'risk', label: 'Risks & benefits' },
     { id: 'consent', label: 'Consent' },
     { id: 'data', label: 'Data protection' },
+    // The institution's own forms (#254), at the version they were answered on
+    ...((app?.formResponses || []).length ? [{ id: 'forms', label: 'Institution questions' }] : []),
   ];
 
   const sidebar = (
@@ -377,6 +380,16 @@ export default function EthicsRecordView({ audience = 'institution' }) {
                       <Section title="Security measures" value={app.dataSecurityMeasures} />
                       <Section title="Data sharing" value={app.dataSharingPlans} />
                     </>
+                  ) : null}
+                  {tab === 'forms' ? (
+                    <Box sx={{ py: 2 }}>
+                      <FormResponsesList
+                        responses={app.formResponses || []}
+                        facts={{ department: app.department ? [app.department] : [], researchArea: app.researchType ? [app.researchType] : [] }}
+                        fileHref={(f) => (f?.fileId ? `/api/files/${f.fileId}` : f?.url || null)}
+                        onPreview={(f) => setPreview({ ...f, name: f.name })}
+                      />
+                    </Box>
                   ) : null}
                 </Box>
                 {!docs.length ? (

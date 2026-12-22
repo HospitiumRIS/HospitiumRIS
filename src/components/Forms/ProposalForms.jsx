@@ -26,23 +26,37 @@ export const formFileHref = (f, proposalId) => {
 };
 
 /**
- * The forms a proposal can be asked, with their saved answers. proposalId: an existing
- * proposal (null for a new one). The page picks the ones that apply with applicableForms.
+ * The institution's forms for one place (a proposal, an ethics application), with the
+ * saved answers. url: the API that lists them.
  */
-export function useProposalForms(proposalId) {
+export function useInstitutionForms(url) {
   const [state, setState] = useState({ forms: [], loaded: false, error: '' });
   const load = useCallback(async () => {
+    if (!url) return;
     try {
-      const res = await fetch(`/api/proposals/forms${proposalId ? `?proposalId=${encodeURIComponent(proposalId)}` : ''}`, { credentials: 'include' });
+      const res = await fetch(url, { credentials: 'include' });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) throw new Error(json.error || 'Could not load your institution\'s forms');
       setState({ forms: json.forms || [], loaded: true, error: '' });
     } catch (e) {
       setState({ forms: [], loaded: true, error: e.message });
     }
-  }, [proposalId]);
+  }, [url]);
   useEffect(() => { load(); }, [load]);
   return { ...state, reload: load };
+}
+
+/**
+ * The forms a proposal can be asked, with their saved answers. proposalId: an existing
+ * proposal (null for a new one). The page picks the ones that apply with applicableForms.
+ */
+export function useProposalForms(proposalId) {
+  return useInstitutionForms(`/api/proposals/forms${proposalId ? `?proposalId=${encodeURIComponent(proposalId)}` : ''}`);
+}
+
+/** The forms on an ethics application (applicationId: null for a new one). */
+export function useEthicsForms(applicationId) {
+  return useInstitutionForms(`/api/ethics/applications/forms${applicationId ? `?applicationId=${encodeURIComponent(applicationId)}` : ''}`);
 }
 
 function FormHeader({ form, extra = null }) {
@@ -96,7 +110,7 @@ export function ProposalFormsFields({ forms = [], answers = {}, onChange, errors
 }
 
 /** One response's answers, read-only. */
-function ResponseCard({ response, proposalId, facts, audience, onPreview }) {
+function ResponseCard({ response, fileHref, facts, audience, onPreview }) {
   const sections = readResponse(response.definition, response.answers, { facts, audience });
   const rows = sections.flatMap((s) => s.rows);
   const answered = rows.filter((r) => r.text).length;
@@ -131,7 +145,7 @@ function ResponseCard({ response, proposalId, facts, audience, onPreview }) {
                   ) : r.files?.length ? (
                     <Stack spacing={0.5} sx={{ mt: 0.5 }}>
                       {r.files.map((f) => {
-                        const href = formFileHref(f, proposalId);
+                        const href = fileHref(f);
                         return (
                           <Stack key={f.fileName} direction="row" spacing={1} alignItems="center">
                             <FileIcon sx={{ color: PURPLE, fontSize: 18 }} />
@@ -154,14 +168,18 @@ function ResponseCard({ response, proposalId, facts, audience, onPreview }) {
   );
 }
 
+/** Answered forms, read-only: responses from the API ({ formId, name, version, definition, answers }). */
+export function FormResponsesList({ responses = [], facts = {}, fileHref = (f) => f?.url || null, onPreview, audience = 'office' }) {
+  if (!responses.length) return null;
+  return (
+    <Stack spacing={2}>
+      {responses.map((r) => <ResponseCard key={r.formId} response={r} fileHref={fileHref} facts={facts} audience={audience} onPreview={onPreview} />)}
+    </Stack>
+  );
+}
+
 /** A proposal's answers to the institution's forms (proposal.formResponses from the API). */
 export function ProposalFormAnswers({ proposal, onPreview, audience = 'office' }) {
   const responses = Array.isArray(proposal?.formResponses) ? proposal.formResponses : [];
-  if (!responses.length) return null;
-  const facts = proposalFacts(proposal);
-  return (
-    <Stack spacing={2}>
-      {responses.map((r) => <ResponseCard key={r.formId} response={r} proposalId={proposal.id} facts={facts} audience={audience} onPreview={onPreview} />)}
-    </Stack>
-  );
+  return <FormResponsesList responses={responses} facts={proposalFacts(proposal || {})} fileHref={(f) => formFileHref(f, proposal?.id)} onPreview={onPreview} audience={audience} />;
 }

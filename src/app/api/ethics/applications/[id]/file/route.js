@@ -3,6 +3,7 @@ import prisma from '../../../../../../lib/prisma';
 import { getAuthenticatedUser } from '../../../../../../lib/auth-server';
 import { readEthicsFile, getEthicsMimeType, sanitizeFileName } from '../../../../../../lib/ethics-files';
 import { canAccessEthicsApplication } from '../../../../../../lib/ethics-access';
+import { ethicsFormFiles } from '../../../../../../lib/forms/ethics-forms-server';
 
 function documentFileName(doc) {
   return doc?.fileName || doc?.originalName || doc?.name || '';
@@ -30,7 +31,9 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const documents = Array.isArray(application.documents) ? application.documents : [];
+    // The application's documents and files given in its form answers (#254)
+    const formFiles = await ethicsFormFiles(prisma, application.id).catch(() => []);
+    const documents = [...(Array.isArray(application.documents) ? application.documents : []), ...formFiles];
     const match = requestedName
       ? documents.find((doc) => sanitizeFileName(documentFileName(doc)) === requestedName)
       : documents[0];

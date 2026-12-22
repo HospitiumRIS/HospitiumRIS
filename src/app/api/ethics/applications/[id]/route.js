@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { ethicsFormResponses } from '@/lib/forms/ethics-forms-server';
 import prisma from '../../../../../lib/prisma';
 import {
   deleteEthicsApplicationFiles,
@@ -169,9 +170,16 @@ export async function GET(request, { params }) {
     const versions = await ensureVersions(prisma, application, workflow);
     const summary = protocolSummary(application, versions, { policies: workflow.policies });
 
+    // Answers to the institution's forms (#254), each at the version it was answered on.
+    // The applicant does not see fields only the research office fills in.
+    const formResponses = await ethicsFormResponses(prisma, application.id, { audience: application.userId === user.id ? 'researcher' : 'office' }).catch((err) => {
+      console.error('Could not load form answers:', err);
+      return [];
+    });
+
     return NextResponse.json({
       success: true,
-      application: { ...application, versions },
+      application: { ...application, versions, formResponses },
       workflow,
       summary,
     });
@@ -341,6 +349,7 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    await prisma.formResponse.deleteMany({ where: { subjectType: 'ETHICS', subjectId: id } });
     await prisma.ethicsApplication.delete({
       where: { id }
     });
