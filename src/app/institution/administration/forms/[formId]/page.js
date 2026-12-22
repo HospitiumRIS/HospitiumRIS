@@ -34,6 +34,7 @@ import {
   ErrorOutline as ProblemIcon,
   Home as HomeIcon,
   Lock as OfficeIcon,
+  Shield as SensitiveIcon,
   PhoneIphone as MobileIcon,
   PlayArrow as TestIcon,
   RestartAlt as ResetIcon,
@@ -42,6 +43,7 @@ import {
   VisibilityOff as HiddenIcon,
   Publish as PublishIcon,
   History as HistoryIcon,
+  TableChart as ResponsesIcon,
 } from '@mui/icons-material';
 import PageHeader from '@/components/common/PageHeader';
 import FormRenderer from '@/components/Forms/FormRenderer';
@@ -444,6 +446,18 @@ function FieldSettings({ found, onChange, onSelect, errors, def }) {
                 <MenuItem value="office">Research office only</MenuItem>
               </TextField>
             ) : null}
+            {!parent && field.type !== 'calculated' ? (
+              <FormControlLabel
+                control={<Switch size="small" checked={Boolean(field.sensitive)} onChange={(e) => set({ sensitive: e.target.checked })} sx={switchSx} />}
+                label={(
+                  <Box>
+                    <Typography variant="body2">Sensitive</Typography>
+                    <Typography variant="caption" color="text.secondary">Left out of response tables and exports for staff without the &ldquo;view_sensitive_form_data&rdquo; permission.</Typography>
+                  </Box>
+                )}
+                sx={{ alignItems: 'flex-start', '& .MuiSwitch-root': { mt: -0.5 } }}
+              />
+            ) : null}
           </>
         ) : null}
         {Object.keys(t.config || {}).length || t.choices ? <Divider /> : null}
@@ -492,6 +506,7 @@ function FieldCard({ field, selected, problem, onSelect, onDuplicate, onRemove, 
         <Stack direction="row" spacing={0.75} alignItems="center">
           <Typography variant="caption" color="text.secondary">{t.label}{field.type === 'group' ? ` · ${(field.fields || []).length} columns` : ''}{t.choices ? ` · ${(field.options || []).length} options` : ''}</Typography>
           {field.visibility === 'office' ? <Chip size="small" icon={<OfficeIcon sx={{ fontSize: '12px !important' }} />} label="Office only" sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#fef3c7', color: '#92400e' }} /> : null}
+          {field.sensitive ? <Chip size="small" icon={<SensitiveIcon sx={{ fontSize: '12px !important' }} />} label="Sensitive" sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#fee2e2', color: '#991b1b' }} /> : null}
           {field.showIf ? <Chip size="small" icon={<HiddenIcon sx={{ fontSize: '12px !important' }} />} label="Shown by a rule" sx={{ height: 18, fontSize: '0.65rem', bgcolor: alpha(PURPLE, 0.12), color: '#5b3f8f' }} /> : null}
           {problem ? <ProblemIcon sx={{ fontSize: 14, color: '#f59e0b' }} /> : null}
         </Stack>
@@ -711,6 +726,7 @@ export default function FormBuilderPage() {
               </span>
             </Tooltip>
             {form.version ? <Button variant="contained" startIcon={<HistoryIcon />} onClick={openVersions} sx={whiteBtn}>Versions ({form.version})</Button> : null}
+            {form.version ? <Button variant="contained" startIcon={<ResponsesIcon />} onClick={() => router.push(`/institution/administration/forms/${form.id}/responses`)} sx={whiteBtn}>Responses</Button> : null}
             <Tooltip title={dirty ? 'Save the draft first' : problems.length ? 'Fix the problems listed first' : liveDef && sameDefinition(saved.draft, liveDef) ? `Nothing has changed since version ${form.version}` : ''}>
               <span>
                 <Button variant="contained" startIcon={<PublishIcon />} disabled={!publishable || saving} onClick={() => setPublishing({ note: '' })} sx={{ ...whiteBtn, bgcolor: '#fef3c7', '&:hover': { bgcolor: '#fde68a' } }}>

@@ -20,6 +20,7 @@ import {
   Home as HomeIcon,
   MoreVert as MoreIcon,
   Unarchive as RestoreIcon,
+  TableChart as ResponsesIcon,
 } from '@mui/icons-material';
 import PageHeader from '@/components/common/PageHeader';
 import { PURPOSES } from '@/lib/forms/definition';
@@ -156,7 +157,9 @@ export default function FormsLibraryPage() {
                         </TableCell>
                         <TableCell align="right">{f.fieldCount}</TableCell>
                         <TableCell>{when(f.updatedAt)}</TableCell>
-                        <TableCell align="right">{f.responseCount}</TableCell>
+                        <TableCell align="right" onClick={f.responseCount ? (e) => { e.stopPropagation(); router.push(`/institution/administration/forms/${f.id}/responses`); } : undefined}>
+                          {f.responseCount ? <Box component="span" sx={{ color: '#8b6cbc', fontWeight: 700, textDecoration: 'underline' }}>{f.responseCount}</Box> : 0}
+                        </TableCell>
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <IconButton size="small" onClick={(e) => setMenu({ anchor: e.currentTarget, form: f })} aria-label={`Actions for ${f.name}`}><MoreIcon /></IconButton>
                         </TableCell>
@@ -172,6 +175,7 @@ export default function FormsLibraryPage() {
 
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
         <MenuItem onClick={() => { setMenu(null); router.push(`/institution/administration/forms/${menuForm.id}`); }}><ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>Open in builder</MenuItem>
+        <MenuItem disabled={!menuForm?.version} onClick={() => { setMenu(null); router.push(`/institution/administration/forms/${menuForm.id}/responses`); }}><ListItemIcon><ResponsesIcon fontSize="small" /></ListItemIcon>Responses</MenuItem>
         <MenuItem onClick={() => { setMenu(null); call('/api/institution/forms', { method: 'POST', body: JSON.stringify({ duplicateOf: menuForm.id }) }); }}><ListItemIcon><CopyIcon fontSize="small" /></ListItemIcon>Duplicate</MenuItem>
         {menuForm?.status === 'ARCHIVED' ? (
           <MenuItem onClick={() => { setMenu(null); call(`/api/institution/forms/${menuForm.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'PUBLISHED' }) }); }}><ListItemIcon><RestoreIcon fontSize="small" /></ListItemIcon>Restore</MenuItem>
