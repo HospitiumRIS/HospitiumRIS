@@ -32,7 +32,7 @@ async function handlePOST(request, { params }) {
       );
     }
 
-    const { id } = params;
+    const { id } = await params;
 
     const existingDomain = await prisma.verifiedDomain.findFirst({
       where: {
