@@ -4178,6 +4178,36 @@ export default function ManuscriptEditor() {
           user-select: none;
           pointer-events: none;
         }
+
+        /* A table row pushed to the next page (#277): space above its content, with the
+           end of the sheet, the grey gap and the next sheet's top margin drawn over the
+           cells so the table reads as continuing on the next page */
+        .ProseMirror tr.pg-row-break > td,
+        .ProseMirror tr.pg-row-break > th {
+          position: relative;
+          padding-top: calc(var(--pg-gap) + 8px) !important;
+        }
+        .ProseMirror tr.pg-row-break > td::before,
+        .ProseMirror tr.pg-row-break > th::before {
+          content: '';
+          position: absolute;
+          left: -1px;
+          right: -1px;
+          /* Below the last row's bottom border, so the table visibly closes on the page */
+          top: 0;
+          height: var(--pg-gap);
+          background: linear-gradient(
+            to bottom,
+            #fff 0,
+            #fff var(--pg-paper),
+            #e8eaed var(--pg-paper),
+            #e8eaed var(--pg-gap-end),
+            #fff var(--pg-gap-end)
+          );
+          border-bottom: 1px solid #ddd;
+          pointer-events: none;
+          z-index: 1;
+        }
       `}</style>
       {/* Print rules follow the active page setup */}
       <style dangerouslySetInnerHTML={{ __html: printCSS }} />

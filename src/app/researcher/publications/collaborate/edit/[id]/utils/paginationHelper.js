@@ -136,6 +136,16 @@ export function generatePrintCSS(pageSize, orientation, margins) {
         display: none !important;
       }
 
+      /* Table rows pushed to the next page on screen print as normal rows */
+      .ProseMirror tr.pg-row-break > td,
+      .ProseMirror tr.pg-row-break > th {
+        padding-top: 8px !important;
+      }
+      .ProseMirror tr.pg-row-break > td::before,
+      .ProseMirror tr.pg-row-break > th::before {
+        display: none !important;
+      }
+
       .document-canvas {
         background: white !important;
         overflow: visible !important;
