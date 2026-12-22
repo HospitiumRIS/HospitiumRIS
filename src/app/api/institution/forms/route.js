@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireInstitutionPortalAccess } from '@/lib/institution-scope';
 import { PURPOSES, emptyDefinition, newKey, normalizeDefinition } from '@/lib/forms/definition';
 import { formSummary, purposeOf } from '@/lib/forms/server';
+import { submittedCounts } from '@/lib/forms/standalone-server';
 
 /**
  * Custom forms library (#252).
@@ -19,7 +20,8 @@ export async function GET(request) {
     include: { versions: { select: { version: true, publishedAt: true, definition: true }, orderBy: { version: 'desc' }, take: 1 } },
     orderBy: { updatedAt: 'desc' },
   });
-  return NextResponse.json({ success: true, forms: forms.map((f) => formSummary({ ...f, live: f.versions[0] || null })), purposes: PURPOSES });
+  const counts = await submittedCounts(prisma, forms.map((f) => f.id)).catch(() => new Map());
+  return NextResponse.json({ success: true, forms: forms.map((f) => formSummary({ ...f, live: f.versions[0] || null, responseCount: counts.get(f.id) || 0 })), purposes: PURPOSES });
 }
 
 /** A copy with fresh field keys: answers to the original never mix with the copy's. */

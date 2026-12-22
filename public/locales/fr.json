@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "Surveiller les budgets et les dépenses",
     "proj_grant_lifecycle": "Suivi des subventions",
     "proj_grant_lifecycle_desc": "Suivre les propositions approuvées jusqu’à l’attribution ou le rejet",
+    "proj_forms": "Formulaires",
+    "proj_forms_desc": "Enquêtes, inscriptions et demandes de votre bureau de la recherche",
     "proj_proposals": "Propositions de projet",
     "proj_proposals_desc": "Gérer les propositions de recherche",
     "proj_status": "État du projet",

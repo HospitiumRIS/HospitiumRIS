@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "Budgets und Ausgaben überwachen",
     "proj_grant_lifecycle": "Förder-Tracker",
     "proj_grant_lifecycle_desc": "Genehmigte Anträge bis zur Bewilligung oder Ablehnung verfolgen",
+    "proj_forms": "Formulare",
+    "proj_forms_desc": "Umfragen, Anmeldungen und Anfragen Ihres Forschungsbüros",
     "proj_proposals": "Projektanträge",
     "proj_proposals_desc": "Forschungsanträge verwalten",
     "proj_status": "Projektstatus",

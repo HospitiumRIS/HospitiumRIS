@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "Pantau anggaran dan lacak pengeluaran",
     "proj_grant_lifecycle": "Pelacak Hibah",
     "proj_grant_lifecycle_desc": "Lacak proposal yang disetujui hingga penghargaan atau penolakan",
+    "proj_forms": "Formulir",
+    "proj_forms_desc": "Survei, pendaftaran, dan permintaan dari kantor penelitian Anda",
     "proj_proposals": "Proposal Proyek",
     "proj_proposals_desc": "Kelola proposal penelitian",
     "proj_status": "Status Proyek",

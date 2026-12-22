@@ -1,4 +1,4 @@
-/** @typedef {'ETHICS_DOCUMENT'|'ETHICS_CERTIFICATE'|'PROPOSAL_DOCUMENT'|'PROPOSAL_DELIVERABLE'|'PROPOSAL_MILESTONE'|'IMAGE_INTEGRITY'|'TRAINING_MATERIAL'|'TRAINING_CERTIFICATE'|'INSTITUTION_LOGO'|'PROFILE_PHOTO'|'PROJECT_EXPENSE_RECEIPT'} StoredFileModule */
+/** @typedef {'ETHICS_DOCUMENT'|'ETHICS_CERTIFICATE'|'PROPOSAL_DOCUMENT'|'PROPOSAL_DELIVERABLE'|'PROPOSAL_MILESTONE'|'IMAGE_INTEGRITY'|'TRAINING_MATERIAL'|'TRAINING_CERTIFICATE'|'INSTITUTION_LOGO'|'PROFILE_PHOTO'|'PROJECT_EXPENSE_RECEIPT'|'FORM_ATTACHMENT'} StoredFileModule */
 
 /** @type {Record<string, { visibility: 'PRIVATE'|'PUBLIC', maxBytes: number, extensions: string[], maxFiles?: number }>} */
 export const MODULE_POLICIES = {
@@ -53,6 +53,13 @@ export const MODULE_POLICIES = {
     visibility: 'PRIVATE',
     maxBytes: 10 * 1024 * 1024,
     extensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'heic'],
+  },
+  FORM_ATTACHMENT: {
+    // Files given in answers to the institution's standalone forms (#254); each form
+    // field also sets its own types and size, checked before upload
+    visibility: 'PRIVATE',
+    maxBytes: 50 * 1024 * 1024,
+    extensions: ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'csv', 'pptx', 'jpg', 'jpeg', 'png', 'zip', 'txt'],
   },
   MANUSCRIPT_DOCUMENT: {
     // The Word file a manuscript was started from (#270), kept for download

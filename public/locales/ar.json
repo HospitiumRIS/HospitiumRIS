@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "مراقبة الميزانيات وتتبع النفقات",
     "proj_grant_lifecycle": "متتبع المنح",
     "proj_grant_lifecycle_desc": "تتبع المقترحات المعتمدة حتى المنح أو الرفض",
+    "proj_forms": "النماذج",
+    "proj_forms_desc": "الاستبيانات والتسجيلات والطلبات من مكتب البحث لديك",
     "proj_proposals": "مقترحات المشاريع",
     "proj_proposals_desc": "إدارة مقترحات البحث",
     "proj_status": "حالة المشروع",

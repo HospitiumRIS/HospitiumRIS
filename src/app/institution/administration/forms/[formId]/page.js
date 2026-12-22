@@ -81,7 +81,25 @@ function Changelog({ changes }) {
 }
 
 /** Where the published form appears (#254). */
-function PlacementEditor({ purpose, placement, onChange }) {
+/** A standalone form's own link, to share with researchers (#254). */
+function FormLink({ formId, published }) {
+  const [copied, setCopied] = useState(false);
+  if (!formId) return null;
+  if (!published) return <Typography variant="caption" color="text.secondary">Its link for researchers appears here once it is published. Researchers also find it under Projects → Forms.</Typography>;
+  const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/researcher/forms/${formId}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
+  };
+  return (
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+      <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 160 }}>Link for researchers</Typography>
+      <TextField {...SMALL} value={url} InputProps={{ readOnly: true }} onFocus={(e) => e.target.select()} inputProps={{ 'aria-label': 'Link for researchers' }} />
+      <Button size="small" variant="outlined" onClick={copy} sx={{ ...btn, flexShrink: 0, color: PURPLE, borderColor: alpha(PURPLE, 0.5) }}>{copied ? 'Copied' : 'Copy link'}</Button>
+    </Stack>
+  );
+}
+
+function PlacementEditor({ purpose, placement, onChange, formId = null, published = false }) {
   const p = normalizePlacement(purpose, placement);
   if (purpose === 'PROPOSAL' || purpose === 'UPLOAD') {
     const toggle = (r) => onChange({ ...p, routes: p.routes.includes(r) ? p.routes.filter((x) => x !== r) : [...p.routes, r] });
@@ -119,10 +137,13 @@ function PlacementEditor({ purpose, placement, onChange }) {
   if (purpose === 'ETHICS') return <Typography variant="body2" color="text.secondary">Shown as an extra step on ethics applications once published.</Typography>;
   if (purpose === 'STANDALONE') {
     return (
+      <Stack spacing={1.5}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
         <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 160 }}>Open for answers</Typography>
         <TextField {...SMALL} type="date" label="From (optional)" InputLabelProps={{ shrink: true }} value={p.opensAt || ''} onChange={(e) => onChange({ ...p, opensAt: e.target.value || null })} />
         <TextField {...SMALL} type="date" label="Until (optional)" InputLabelProps={{ shrink: true }} value={p.closesAt || ''} onChange={(e) => onChange({ ...p, closesAt: e.target.value || null })} />
+      </Stack>
+      <FormLink formId={formId} published={published} />
       </Stack>
     );
   }
@@ -776,7 +797,7 @@ export default function FormBuilderPage() {
                     <TextField {...SMALL} label="Description (optional, for the research office)" value={details.description} onChange={(e) => setDetails((x) => ({ ...x, description: e.target.value }))} />
                     <Divider />
                     <Typography variant="caption" sx={{ fontWeight: 800, color: PURPLE, letterSpacing: '0.05em' }}>WHERE IT IS USED ONCE PUBLISHED</Typography>
-                    <PlacementEditor purpose={details.purpose} placement={details.placement} onChange={(placement) => setDetails((x) => ({ ...x, placement }))} />
+                    <PlacementEditor purpose={details.purpose} placement={details.placement} onChange={(placement) => setDetails((x) => ({ ...x, placement }))} formId={form?.id} published={form?.status === 'PUBLISHED'} />
                     {placementProblems.length ? <Alert severity="warning" sx={{ py: 0 }}>{placementProblems.join(' ')}</Alert> : null}
                   </Stack>
                 </Paper>
