@@ -40,6 +40,8 @@ import {
   Save as SaveIcon,
   Visibility as PreviewIcon,
   VisibilityOff as HiddenIcon,
+  Publish as PublishIcon,
+  History as HistoryIcon,
 } from '@mui/icons-material';
 import PageHeader from '@/components/common/PageHeader';
 import FormRenderer from '@/components/Forms/FormRenderer';
@@ -49,6 +51,83 @@ import {
   countInputFields, isInput, newField, newKey, newSection, normalizeDefinition,
 } from '@/lib/forms/definition';
 import { FACTS, evaluateForm, fieldsAbove, fieldsAboveSection, formErrors, usesOf } from '@/lib/forms/logic';
+import { ROUTES, diffDefinitions, normalizePlacement, placementErrors, sameDefinition } from '@/lib/forms/versions';
+
+const DEPARTMENT_SUGGESTIONS = ['Medicine', 'Surgery', 'Pediatrics', 'Obstetrics and Gynecology', 'Public Health', 'Nursing', 'Pharmacy', 'Clinical Research'];
+
+/** The changes publishing would make (or made), in words. */
+function Changelog({ changes }) {
+  if (!changes) return null;
+  const rows = [
+    ...changes.fields.added.map((f) => ['Added', `${f.label}${f.table ? ` (column in ${f.table})` : ''}`]),
+    ...changes.fields.changed.map((f) => ['Changed', `${f.label}${f.was ? ` (was “${f.was}”)` : ''}: ${f.what.join(', ')}`]),
+    ...changes.fields.removed.map((f) => ['Removed', `${f.label}${f.answered ? ' (answers already given keep it)' : ''}`]),
+    ...changes.sections.added.map((x) => ['New section', x.title]),
+    ...changes.sections.changed.map((x) => ['Section changed', `${x.title}: ${x.what.join(', ')}`]),
+    ...changes.sections.removed.map((x) => ['Section removed', x.title]),
+  ];
+  if (!rows.length) return <Typography variant="body2" color="text.secondary">No changes.</Typography>;
+  const color = { Added: '#166534', 'New section': '#166534', Removed: '#b91c1c', 'Section removed': '#b91c1c' };
+  return (
+    <Stack spacing={0.5}>
+      {rows.map(([kind, text], i) => (
+        <Stack key={i} direction="row" spacing={1} alignItems="baseline">
+          <Typography variant="caption" sx={{ fontWeight: 800, minWidth: 104, color: color[kind] || '#92400e' }}>{kind}</Typography>
+          <Typography variant="body2">{text}</Typography>
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+/** Where the published form appears (#254). */
+function PlacementEditor({ purpose, placement, onChange }) {
+  const p = normalizePlacement(purpose, placement);
+  if (purpose === 'PROPOSAL' || purpose === 'UPLOAD') {
+    const toggle = (r) => onChange({ ...p, routes: p.routes.includes(r) ? p.routes.filter((x) => x !== r) : [...p.routes, r] });
+    return (
+      <Stack spacing={1.25}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>Show it on proposals submitted through</Typography>
+        <Stack direction="row" spacing={2}>
+          {Object.entries(ROUTES).map(([r, label]) => (
+            <FormControlLabel key={r} control={<Checkbox size="small" checked={p.routes.includes(r)} onChange={() => toggle(r)} sx={{ '&.Mui-checked': { color: PURPLE } }} />} label={label} />
+          ))}
+        </Stack>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+          <TextField
+            {...SMALL}
+            select
+            label="Only for these funding sources (optional)"
+            SelectProps={{ multiple: true, renderValue: (v) => (v.length ? v.join(', ') : 'Every funding source') }}
+            value={p.fundingSources}
+            onChange={(e) => onChange({ ...p, fundingSources: e.target.value })}
+          >
+            {FACTS.fundingSource.options.map((o) => <MenuItem key={o} value={o}><Checkbox size="small" checked={p.fundingSources.includes(o)} />{o}</MenuItem>)}
+          </TextField>
+          <TextField
+            {...SMALL}
+            label="Only for these departments (optional)"
+            placeholder={`e.g. ${DEPARTMENT_SUGGESTIONS.slice(0, 2).join(', ')}`}
+            value={p.departments.join(', ')}
+            onChange={(e) => onChange({ ...p, departments: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })}
+            helperText="Separate with commas. Leave empty for every department."
+          />
+        </Stack>
+      </Stack>
+    );
+  }
+  if (purpose === 'ETHICS') return <Typography variant="body2" color="text.secondary">Shown as an extra step on ethics applications once published.</Typography>;
+  if (purpose === 'STANDALONE') {
+    return (
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 160 }}>Open for answers</Typography>
+        <TextField {...SMALL} type="date" label="From (optional)" InputLabelProps={{ shrink: true }} value={p.opensAt || ''} onChange={(e) => onChange({ ...p, opensAt: e.target.value || null })} />
+        <TextField {...SMALL} type="date" label="Until (optional)" InputLabelProps={{ shrink: true }} value={p.closesAt || ''} onChange={(e) => onChange({ ...p, closesAt: e.target.value || null })} />
+      </Stack>
+    );
+  }
+  return null;
+}
 import { checkAnswers, initialAnswers } from '@/lib/forms/answers';
 
 const PURPLE = '#8b6cbc';
@@ -411,7 +490,9 @@ export default function FormBuilderPage() {
   const router = useRouter();
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(null); // { name, description, purpose, draft } as last saved
-  const [details, setDetails] = useState({ name: '', description: '', purpose: 'STANDALONE' });
+  const [details, setDetails] = useState({ name: '', description: '', purpose: 'STANDALONE', placement: {} });
+  const [publishing, setPublishing] = useState(null); // { note } while the dialog is open
+  const [versions, setVersions] = useState(null); // the versions dialog's list
   const [draft, setDraft] = useState(null);
   const [selected, setSelected] = useState(null);
   const [activeSection, setActiveSection] = useState(null);
@@ -434,7 +515,7 @@ export default function FormBuilderPage() {
       if (!res.ok) throw new Error(json.error || 'The form could not be loaded.');
       const f = json.form;
       setForm(f);
-      const d = { name: f.name, description: f.description || '', purpose: f.purpose };
+      const d = { name: f.name, description: f.description || '', purpose: f.purpose, placement: f.placement || {} };
       setDetails(d);
       setDraft(f.draft);
       setSaved({ ...d, draft: f.draft });
@@ -447,7 +528,12 @@ export default function FormBuilderPage() {
 
   const problems = useMemo(() => (draft ? formErrors(normalizeDefinition(draft)) : []), [draft]);
   const problemKeys = useMemo(() => new Set(problems.map((p) => p.key).filter(Boolean)), [problems]);
-  const dirty = Boolean(saved && draft) && (JSON.stringify(saved.draft) !== JSON.stringify(draft) || saved.name !== details.name || saved.description !== details.description || saved.purpose !== details.purpose);
+  const dirty = Boolean(saved && draft) && (JSON.stringify(saved.draft) !== JSON.stringify(draft) || saved.name !== details.name || saved.description !== details.description || saved.purpose !== details.purpose || JSON.stringify(normalizePlacement(saved.purpose, saved.placement)) !== JSON.stringify(normalizePlacement(details.purpose, details.placement)));
+  const placementProblems = placementErrors(details.purpose, normalizePlacement(details.purpose, details.placement));
+  // Publishing (#254): the saved draft against the live version
+  const liveDef = form?.live?.definition || null;
+  const publishable = Boolean(saved) && !dirty && !problems.length && !placementProblems.length && form?.status !== 'ARCHIVED' && (!liveDef || !sameDefinition(saved.draft, liveDef));
+  const pendingChanges = saved ? diffDefinitions(liveDef, saved.draft) : null;
   const found = selected && draft ? findField(draft, selected) : null;
   const fieldCount = draft ? countInputFields(draft) : 0;
 
@@ -478,12 +564,49 @@ export default function FormBuilderPage() {
       const f = json.form;
       setForm(f);
       setDraft(f.draft);
-      setSaved({ name: f.name, description: f.description || '', purpose: f.purpose, draft: f.draft });
-      setNotice('Draft saved.');
+      setSaved({ name: f.name, description: f.description || '', purpose: f.purpose, placement: f.placement || {}, draft: f.draft });
+      setDetails((x) => ({ ...x, placement: f.placement || {} }));
+      setNotice(f.live ? 'Draft saved. Publish it to make the changes live.' : 'Draft saved.');
     } catch (e) {
       setError(e.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const publish = async () => {
+    setSaving(true);
+    setError('');
+    setServerErrors([]);
+    try {
+      const res = await fetch(`/api/institution/forms/${formId}/publish`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: publishing?.note || '' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { setServerErrors(json.errors || []); throw new Error(json.error || 'The form could not be published.'); }
+      setForm(json.form);
+      setPublishing(null);
+      setVersions(null);
+      setNotice(`${json.message} It is now the live version; answers already given keep the version they were given on.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const openVersions = async () => {
+    setVersions({ loading: true, list: [] });
+    try {
+      const res = await fetch(`/api/institution/forms/${formId}/versions`, { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'The versions could not be loaded.');
+      setVersions({ loading: false, list: json.versions });
+    } catch (e) {
+      setVersions(null);
+      setError(e.message);
     }
   };
 
@@ -552,7 +675,7 @@ export default function FormBuilderPage() {
     <Box sx={{ bgcolor: '#f8fafc', minHeight: '100vh' }}>
       <PageHeader
         title={details.name || 'Untitled form'}
-        description={`${PURPOSES[details.purpose]} · ${form.status === 'DRAFT' ? 'Draft' : form.status === 'ARCHIVED' ? 'Archived' : `Published v${form.version}`} · ${fieldCount}/${MAX_FIELDS} fields`}
+        description={`${PURPOSES[details.purpose]} · ${form.status === 'ARCHIVED' ? 'Archived' : form.version ? `Live: version ${form.version}${form.unpublishedChanges || (liveDef && !sameDefinition(draft, liveDef)) ? ' · draft has unpublished changes' : ''}` : 'Draft, never published'} · ${fieldCount}/${MAX_FIELDS} fields`}
         icon={<FormsIcon sx={{ fontSize: 32 }} />}
         breadcrumbs={[
           { label: 'Home', icon: <HomeIcon sx={{ fontSize: 16 }} />, path: '/institution' },
@@ -561,9 +684,17 @@ export default function FormBuilderPage() {
         actionButton={(
           <Stack direction="row" spacing={1}>
             <Button variant="contained" startIcon={<ResetIcon />} disabled={!dirty || saving} onClick={() => { setDraft(saved.draft); setDetails({ name: saved.name, description: saved.description, purpose: saved.purpose }); setSelected(null); }} sx={whiteBtn}>Discard changes</Button>
-            <Tooltip title={problems.length ? 'Fix the problems listed first' : ''}>
+            <Tooltip title={problems.length ? 'Fix the problems listed first' : placementProblems.length ? placementProblems[0] : ''}>
               <span>
-                <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />} disabled={!dirty || saving || problems.length > 0 || !details.name.trim()} onClick={save} sx={whiteBtn}>Save draft</Button>
+                <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />} disabled={!dirty || saving || problems.length > 0 || placementProblems.length > 0 || !details.name.trim()} onClick={save} sx={whiteBtn}>Save draft</Button>
+              </span>
+            </Tooltip>
+            {form.version ? <Button variant="contained" startIcon={<HistoryIcon />} onClick={openVersions} sx={whiteBtn}>Versions ({form.version})</Button> : null}
+            <Tooltip title={dirty ? 'Save the draft first' : problems.length ? 'Fix the problems listed first' : liveDef && sameDefinition(saved.draft, liveDef) ? `Nothing has changed since version ${form.version}` : ''}>
+              <span>
+                <Button variant="contained" startIcon={<PublishIcon />} disabled={!publishable || saving} onClick={() => setPublishing({ note: '' })} sx={{ ...whiteBtn, bgcolor: '#fef3c7', '&:hover': { bgcolor: '#fde68a' } }}>
+                  {form.version ? `Publish version ${form.version + 1}` : 'Publish'}
+                </Button>
               </span>
             </Tooltip>
           </Stack>
@@ -638,11 +769,15 @@ export default function FormBuilderPage() {
                   <Stack spacing={1.5}>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                       <TextField {...SMALL} label="Form name" required value={details.name} onChange={(e) => setDetails((x) => ({ ...x, name: e.target.value }))} inputProps={{ maxLength: 200 }} />
-                      <TextField {...SMALL} select label="Used for" value={details.purpose} onChange={(e) => setDetails((x) => ({ ...x, purpose: e.target.value }))} sx={{ ...focusSx, minWidth: 220 }}>
+                      <TextField {...SMALL} select label="Used for" value={details.purpose} onChange={(e) => setDetails((x) => ({ ...x, purpose: e.target.value, placement: normalizePlacement(e.target.value, {}) }))} sx={{ ...focusSx, minWidth: 220 }}>
                         {Object.entries(PURPOSES).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
                       </TextField>
                     </Stack>
                     <TextField {...SMALL} label="Description (optional, for the research office)" value={details.description} onChange={(e) => setDetails((x) => ({ ...x, description: e.target.value }))} />
+                    <Divider />
+                    <Typography variant="caption" sx={{ fontWeight: 800, color: PURPLE, letterSpacing: '0.05em' }}>WHERE IT IS USED ONCE PUBLISHED</Typography>
+                    <PlacementEditor purpose={details.purpose} placement={details.placement} onChange={(placement) => setDetails((x) => ({ ...x, placement }))} />
+                    {placementProblems.length ? <Alert severity="warning" sx={{ py: 0 }}>{placementProblems.join(' ')}</Alert> : null}
                   </Stack>
                 </Paper>
 
@@ -822,6 +957,49 @@ export default function FormBuilderPage() {
           </Box>
         )}
       </Container>
+
+      <Dialog open={Boolean(publishing)} onClose={() => (saving ? null : setPublishing(null))} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>{form.version ? `Publish version ${form.version + 1}?` : 'Publish this form?'}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1.5 }}>
+            {form.version
+              ? `It replaces version ${form.version} wherever the form is used. Answers already given keep the version they were given on.`
+              : 'It becomes the live version wherever the form is used.'}
+          </Typography>
+          <Typography variant="caption" sx={{ fontWeight: 800, color: '#475569' }}>{form.version ? `CHANGES SINCE VERSION ${form.version}` : 'WHAT IT CONTAINS'}: {pendingChanges?.summary}</Typography>
+          <Box sx={{ mt: 1, mb: 2, maxHeight: 260, overflowY: 'auto' }}><Changelog changes={pendingChanges} /></Box>
+          <TextField {...SMALL} multiline minRows={2} label="Note for the version history (optional)" value={publishing?.note || ''} onChange={(e) => setPublishing((x) => ({ ...x, note: e.target.value }))} />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setPublishing(null)} disabled={saving} sx={{ ...btn, color: '#64748b' }}>Cancel</Button>
+          <Button variant="contained" onClick={publish} disabled={saving} startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <PublishIcon />} sx={{ ...btn, bgcolor: PURPLE, boxShadow: 'none', '&:hover': { bgcolor: '#7a5cb0' } }}>Publish</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(versions)} onClose={() => setVersions(null)} maxWidth="md" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Versions of “{details.name}”</DialogTitle>
+        <DialogContent dividers>
+          {versions?.loading ? <Box sx={{ py: 4, textAlign: 'center' }}><CircularProgress sx={{ color: PURPLE }} /></Box> : null}
+          <Stack spacing={2.5}>
+            {(versions?.list || []).map((v, i) => (
+              <Box key={v.id}>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                  <Typography sx={{ fontWeight: 800, color: INK }}>Version {v.version}</Typography>
+                  {i === 0 ? <Chip size="small" label="Live" sx={{ fontWeight: 700, bgcolor: '#dcfce7', color: '#166534' }} /> : null}
+                  <Typography variant="caption" color="text.secondary">
+                    {new Date(v.publishedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}{v.publishedBy ? ` · ${v.publishedBy}` : ''}
+                  </Typography>
+                </Stack>
+                {v.note ? <Typography variant="body2" sx={{ fontStyle: 'italic', mb: 0.75 }}>“{v.note}”</Typography> : null}
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569' }}>{v.changes?.summary}</Typography>
+                <Box sx={{ mt: 0.5 }}><Changelog changes={v.changes} /></Box>
+                {i < (versions?.list || []).length - 1 ? <Divider sx={{ mt: 2 }} /> : null}
+              </Box>
+            ))}
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setVersions(null)} sx={{ ...btn, color: PURPLE }}>Close</Button></DialogActions>
+      </Dialog>
 
       <Dialog open={Boolean(pendingRemove)} onClose={() => setPendingRemove(null)} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ fontWeight: 800 }}>Remove “{pendingRemove?.label}”?</DialogTitle>

@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { PURPOSES, FIELD_TYPES, MAX_FIELDS, MAX_OPTIONS, normalizeDefinition } from '@/lib/forms/definition';
 import { formErrors } from '@/lib/forms/logic';
 import { formSummary, requireForm, purposeOf } from '@/lib/forms/server';
+import { normalizePlacement, placementErrors } from '@/lib/forms/versions';
 
 /**
  * One custom form (#252).
@@ -18,7 +19,12 @@ export async function GET(request, { params }) {
   if (ctx.error) return ctx.error;
   return NextResponse.json({
     success: true,
-    form: { ...formSummary(ctx.form), draft: normalizeDefinition(ctx.form.draft) },
+    form: {
+      ...formSummary(ctx.form),
+      draft: normalizeDefinition(ctx.form.draft),
+      // The live version, so the builder can show what publishing would change (#254)
+      live: ctx.form.live ? { version: ctx.form.live.version, publishedAt: ctx.form.live.publishedAt, definition: ctx.form.live.definition } : null,
+    },
     meta: { purposes: PURPOSES, fieldTypes: FIELD_TYPES, maxFields: MAX_FIELDS, maxOptions: MAX_OPTIONS },
   });
 }
@@ -38,6 +44,14 @@ export async function PATCH(request, { params }) {
   }
   if (body.description !== undefined) data.description = String(body.description || '').slice(0, 2000) || null;
   if (body.purpose !== undefined) data.purpose = purposeOf(body.purpose);
+  // Where it is used (#254), cleaned for its purpose
+  if (body.placement !== undefined || data.purpose) {
+    const purpose = data.purpose || form.purpose;
+    const placement = normalizePlacement(purpose, body.placement ?? form.placement);
+    const problems = placementErrors(purpose, placement);
+    if (problems.length) return NextResponse.json({ success: false, error: problems.join(' ') }, { status: 400 });
+    data.placement = placement;
+  }
   if (body.draft !== undefined) {
     const draft = normalizeDefinition(body.draft);
     // The definition and its rules (#253): the same checks as the builder
@@ -51,12 +65,16 @@ export async function PATCH(request, { params }) {
       // Restoring: back to published only if a version was published
       data.status = form.versions.length && body.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT';
     } else if (body.status !== form.status) {
-      return NextResponse.json({ success: false, error: 'Publishing comes with form versions; for now a form can be archived or restored.' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'To publish, use Publish (POST /api/institution/forms/[formId]/publish).' }, { status: 400 });
     }
   }
 
   const updated = await prisma.form.update({ where: { id: form.id }, data, include: { versions: { select: { version: true, publishedAt: true }, orderBy: { version: 'desc' } } } });
-  return NextResponse.json({ success: true, form: { ...formSummary(updated), draft: normalizeDefinition(updated.draft) } });
+  updated.live = form.live;
+  return NextResponse.json({
+    success: true,
+    form: { ...formSummary(updated), draft: normalizeDefinition(updated.draft), live: form.live ? { version: form.live.version, publishedAt: form.live.publishedAt, definition: form.live.definition } : null },
+  });
 }
 
 export async function DELETE(request, { params }) {

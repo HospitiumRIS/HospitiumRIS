@@ -16,10 +16,10 @@ export async function GET(request) {
   const status = new URL(request.url).searchParams.get('status');
   const forms = await prisma.form.findMany({
     where: { institutionId: access.institution.id, ...(['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(status) ? { status } : {}) },
-    include: { versions: { select: { version: true, publishedAt: true }, orderBy: { version: 'desc' }, take: 1 } },
+    include: { versions: { select: { version: true, publishedAt: true, definition: true }, orderBy: { version: 'desc' }, take: 1 } },
     orderBy: { updatedAt: 'desc' },
   });
-  return NextResponse.json({ success: true, forms: forms.map(formSummary), purposes: PURPOSES });
+  return NextResponse.json({ success: true, forms: forms.map((f) => formSummary({ ...f, live: f.versions[0] || null })), purposes: PURPOSES });
 }
 
 /** A copy with fresh field keys: answers to the original never mix with the copy's. */
@@ -57,6 +57,7 @@ export async function POST(request) {
       description: String(body.description ?? source?.description ?? '').slice(0, 2000) || null,
       purpose: purposeOf(body.purpose ?? source?.purpose),
       draft: source ? rekey(source.draft) : emptyDefinition(),
+      placement: source?.placement || {},
       createdById: access.user.id,
       updatedById: access.user.id,
     },

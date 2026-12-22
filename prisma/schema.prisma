@@ -3697,6 +3697,7 @@ model Form {
   purpose       String     @default("STANDALONE") // PROPOSAL | ETHICS | UPLOAD | STANDALONE (src/lib/forms/definition.js)
   status        FormStatus @default(DRAFT)
   draft         Json       // The definition being edited (validated by src/lib/forms/definition.js)
+  placement     Json       @default("{}") // Where the published form is used (src/lib/forms/versions.js, #254)
   createdById   String?
   updatedById   String?
   createdAt     DateTime   @default(now())
@@ -3716,6 +3717,8 @@ model FormVersion {
   definition    Json
   publishedAt   DateTime @default(now())
   publishedById String?
+  changes       Json?    // What changed since the version before (diffDefinitions, #254)
+  note          String?  @db.Text // The publisher's note
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
