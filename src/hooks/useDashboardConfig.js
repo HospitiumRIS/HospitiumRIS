@@ -179,6 +179,10 @@ function buildInstitutionConfig(t) {
               labelDefault: 'Proposal form',
               descDefault: "Your institution's own questions on project proposals",
             }),
+            item(t, 'institution_nav.custom_forms', 'institution_nav.custom_forms_desc', '/institution/administration/forms', <AssignmentIcon sx={ICON_SM} />, {
+              labelDefault: 'Forms',
+              descDefault: 'Build your own forms: sections, any field types, repeating tables',
+            }),
           ]),
           category(t, 'nav_categories.ethics_administration', [
             item(t, 'institution_nav.ethics_settings', 'institution_nav.ethics_settings_desc', '/institution/ethics/settings', <SettingsIcon sx={ICON_SM} />, {
