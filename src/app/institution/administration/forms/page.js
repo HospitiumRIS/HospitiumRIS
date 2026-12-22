@@ -127,7 +127,7 @@ export default function FormsLibraryPage() {
                 <TableHead>
                   <TableRow sx={{ '& th': { fontWeight: 800, color: '#475569', bgcolor: '#f8fafc' } }}>
                     <TableCell>Name</TableCell>
-                    <TableCell>Used for</TableCell>
+                    <TableCell>Where it is used</TableCell>
                     <TableCell>Status</TableCell>
                     <TableCell align="right">Version</TableCell>
                     <TableCell align="right">Fields</TableCell>
@@ -145,9 +145,15 @@ export default function FormsLibraryPage() {
                           <Typography sx={{ fontWeight: 700, color: INK }}>{f.name}</Typography>
                           {f.description ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block', maxWidth: 420 }} noWrap>{f.description}</Typography> : null}
                         </TableCell>
-                        <TableCell>{f.purposeLabel}</TableCell>
+                        <TableCell>
+                          <Typography variant="body2">{f.status === 'PUBLISHED' ? f.placementText : f.purposeLabel}</Typography>
+                          {f.status !== 'PUBLISHED' && f.status !== 'ARCHIVED' ? <Typography variant="caption" color="text.secondary">Not used until published</Typography> : null}
+                        </TableCell>
                         <TableCell><Chip size="small" label={chip.label} sx={{ fontWeight: 700, bgcolor: chip.bg, color: chip.fg }} /></TableCell>
-                        <TableCell align="right">{f.version ? `v${f.version}` : '—'}</TableCell>
+                        <TableCell align="right">
+                          {f.version ? `v${f.version}` : '—'}
+                          {f.unpublishedChanges ? <Typography variant="caption" sx={{ display: 'block', color: '#92400e', fontWeight: 700 }}>unpublished changes</Typography> : null}
+                        </TableCell>
                         <TableCell align="right">{f.fieldCount}</TableCell>
                         <TableCell>{when(f.updatedAt)}</TableCell>
                         <TableCell align="right">{f.responseCount}</TableCell>

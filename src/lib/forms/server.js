@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireInstitutionPortalAccess } from '@/lib/institution-scope';
 import { PURPOSES } from './definition';
+import { describePlacement, normalizePlacement, sameDefinition } from './versions';
 
 /** The caller's institution access, and the form if it belongs to that institution. */
 export async function requireForm(formId) {
@@ -19,6 +20,10 @@ export async function requireForm(formId) {
   if (!form || form.institutionId !== access.institution.id) {
     return { error: NextResponse.json({ success: false, error: 'Form not found' }, { status: 404 }) };
   }
+  // The live (latest published) version, to compare the draft with (#254)
+  form.live = form.versions.length
+    ? await prisma.formVersion.findUnique({ where: { formId_version: { formId: form.id, version: form.versions[0].version } } })
+    : null;
   return { access, form };
 }
 
@@ -41,6 +46,10 @@ export function formSummary(form) {
     fieldCount: sections.reduce((n, s) => n + (s.fields?.length || 0), 0),
     // Responses arrive with publishing and placement (#254, #255)
     responseCount: 0,
+    placement: normalizePlacement(form.purpose, form.placement),
+    placementText: describePlacement(form.purpose, normalizePlacement(form.purpose, form.placement)),
+    // Edited since the last publish (#254)
+    unpublishedChanges: Boolean(form.live) && !sameDefinition(form.draft, form.live.definition),
     updatedAt: form.updatedAt,
     createdAt: form.createdAt,
   };
