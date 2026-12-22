@@ -255,15 +255,16 @@ export function answerText(field, v) {
  * only to the office.
  * @returns [{ id, title, rows: [{ path, label, text, files, table: [{ label, cells }] }] }]
  */
-export function readResponse(def, answers = {}, { facts = {}, audience = 'office' } = {}) {
+export function readResponse(def, answers = {}, { facts = {}, audience = 'office', includeSensitive = true } = {}) {
   const kept = pruneHidden(def, answers || {}, { facts });
   const { isHidden } = evaluateForm(def, answers || {}, { facts });
-  const shown = (f, prefix) => isInput(f.type) && (audience !== 'researcher' || f.visibility !== 'office') && !isHidden(`${prefix}${f.key}`);
+  // includeSensitive false: fields marked sensitive are left out (#255)
+  const shown = (f, prefix) => isInput(f.type) && (audience !== 'researcher' || f.visibility !== 'office') && (includeSensitive || !f.sensitive) && !isHidden(`${prefix}${f.key}`);
   const rowsFor = (fields, values, prefix) => (fields || []).filter((f) => shown(f, prefix)).map((f) => {
     const v = values?.[f.key];
     const path = `${prefix}${f.key}`;
     if (f.type === 'group') {
-      const cols = (f.fields || []).filter((c) => isInput(c.type) && (audience !== 'researcher' || c.visibility !== 'office'));
+      const cols = (f.fields || []).filter((c) => isInput(c.type) && (audience !== 'researcher' || c.visibility !== 'office') && (includeSensitive || !c.sensitive));
       const rows = Array.isArray(v) ? v : [];
       return { path, label: f.label, text: rows.length ? `${rows.length} row${rows.length === 1 ? '' : 's'}` : '', columns: cols.map((c) => c.label), table: rows.map((r) => cols.map((c) => answerText(c, r?.[c.key]))) };
     }

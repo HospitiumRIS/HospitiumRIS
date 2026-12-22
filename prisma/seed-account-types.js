@@ -81,7 +81,9 @@ async function seedAccountTypes() {
         'view_institution_analytics',
         'manage_institution_proposals',
         'manage_institution_ethics',
-        'view_institution_logs'
+        'view_institution_logs',
+        // Answers to custom form fields marked sensitive (#255)
+        'view_sensitive_form_data'
       ]),
       isSystem: true,
       isActive: true

@@ -15,6 +15,7 @@
  *   type,           // FIELD_TYPES
  *   label, help, placeholder, required, defaultValue,
  *   visibility,     // 'researcher' | 'office' (filled in by the research office)
+ *   sensitive,      // true: left out of response views and exports without view_sensitive_form_data (#255)
  *   options,        // choice fields: [{ id, label }]
  *   config,         // type settings (see FIELD_TYPES[type].config)
  *   fields,         // type 'group' only: its sub-fields (no nested groups)
@@ -105,6 +106,7 @@ export function newField(type) {
     required: false,
     defaultValue: null,
     visibility: 'researcher',
+    sensitive: false,
     showIf: null,
     config: JSON.parse(JSON.stringify(t.config)),
   };
@@ -170,6 +172,7 @@ function cleanField(f = {}, { inGroup = false } = {}) {
     required: Boolean(f.required) && isInput(type) && type !== 'calculated',
     defaultValue: f.defaultValue ?? null,
     visibility: f.visibility === 'office' ? 'office' : 'researcher',
+    sensitive: Boolean(f.sensitive) && isInput(type),
     config: cleanConfig(type, f.config),
   };
   if (FIELD_TYPES[type].choices) {

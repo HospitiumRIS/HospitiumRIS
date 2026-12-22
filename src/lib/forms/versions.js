@@ -28,6 +28,7 @@ const WHAT = [
   ['required', 'required'],
   ['help', 'help text'],
   ['visibility', 'who fills it in'],
+  ['sensitive', 'sensitive'],
   ['options', 'options'],
   ['showIf', 'show/hide rule'],
   ['config', 'settings'],
