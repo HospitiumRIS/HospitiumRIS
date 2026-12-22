@@ -5,6 +5,7 @@ import { readProposalDocument } from '../../../../../../lib/proposal-files';
 import { canAccessProposal } from '../../../../../../lib/proposals/visibility';
 import { sanitizeFileName } from '../../../../../../lib/sanitize-file-name';
 import { answerFiles } from '../../../../../../lib/proposal-questions';
+import { proposalFormFiles } from '../../../../../../lib/forms/proposal-server';
 
 export async function GET(request, { params }) {
     try {
@@ -26,9 +27,12 @@ export async function GET(request, { params }) {
 
         let fileInfo = null;
 
-        for (const arr of [proposal.ethicsDocuments, proposal.dataManagementPlan, proposal.otherRelatedFiles, answerFiles(proposal.customAnswers), proposal.proposalDocument ? [proposal.proposalDocument] : []]) {
+        // Files in the institution's form answers (#254) are looked up only when needed.
+        const formFiles = async () => proposalFormFiles(prisma, proposal.id).catch(() => []);
+        for (const arr of [proposal.ethicsDocuments, proposal.dataManagementPlan, proposal.otherRelatedFiles, answerFiles(proposal.customAnswers), proposal.proposalDocument ? [proposal.proposalDocument] : [], formFiles]) {
             if (!arr) continue;
-            fileInfo = arr.find((file) => sanitizeFileName(file.fileName) === fileName);
+            const list = typeof arr === 'function' ? await arr() : arr;
+            fileInfo = list.find((file) => sanitizeFileName(file.fileName) === fileName);
             if (fileInfo) break;
         }
 

@@ -7,6 +7,8 @@ import { questionsForProposal, validateAnswers } from '../../../../../lib/propos
 import { userInstitutionId } from '../../../../../lib/proposals/scope.js';
 import { isUploadProposal, validateUploadSubmission } from '../../../../../lib/proposal-upload.js';
 import { submissionError } from '../../../../../lib/proposal-requirements.js';
+import { checkProposalForms, formsErrorBody, writeProposalForms } from '../../../../../lib/forms/proposal-server.js';
+import { saveProposalDocument } from '../../../../../lib/proposal-files.js';
 
 /** POST: submit a proposal for review. Only the people on the proposal (#6). */
 export async function POST(request, { params }) {
@@ -50,6 +52,15 @@ export async function POST(request, { params }) {
       if (incomplete) return NextResponse.json(incomplete, { status: 400 });
     }
 
+
+    // Institution forms (#254): the stored answers must be complete; from now on each
+    // response keeps the version it was answered on.
+    const institutionId = proposal.institutionId || userInstitutionId(ctx.user);
+    const formsCheck = await checkProposalForms(prisma, { proposal, institutionId, submitting: true, userId: ctx.user?.id || null });
+    if (formsCheck.errors) return NextResponse.json(formsErrorBody(formsCheck.errors), { status: 400 });
+    await writeProposalForms(prisma, formsCheck.plan, {
+      proposalId: id, institutionId, facts: formsCheck.facts, user: ctx.user || null, submitting: true, saveFile: saveProposalDocument,
+    });
 
     // Institution questions (#228): required answers must be in before review starts.
     const config = await loadProposalFormConfig(prisma, proposal.institutionId || userInstitutionId(ctx.user));

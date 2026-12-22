@@ -11,7 +11,8 @@ import { summarizeReview } from '../../../lib/proposal-next-step.js';
 import { ETHICS_LINK_INCLUDE, ethicsSummary } from '../../../lib/ethics-gate.js';
 import { submissionError } from '../../../lib/proposal-requirements.js';
 import { canAccessEthicsApplication } from '../../../lib/ethics-access.js';
-import { answersErrorBody, checkUploadRoute, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
+import { answersErrorBody, checkUploadRoute, isSubmitting, prepareProposalAnswers } from '../../../lib/proposal-questions-server.js';
+import { checkProposalForms, formsErrorBody, writeProposalForms } from '../../../lib/forms/proposal-server.js';
 
 
 const CREATE_STATUSES = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'];
@@ -155,6 +156,14 @@ export async function POST(request) {
         }
 
         const createStatus = CREATE_STATUSES.includes(proposalData.status) ? proposalData.status : 'DRAFT';
+        // Institution forms (#254): checked before anything is saved (this also carries
+        // #228 questions over to a form, so the check below finds none left to ask).
+        const formsCheck = await checkProposalForms(prisma, {
+            institutionId: userInstitutionId(user), submitting: isSubmitting(createStatus), body: proposalData, formData, userId: user.id,
+        });
+        if (formsCheck.errors) {
+            return NextResponse.json(formsErrorBody(formsCheck.errors), { status: 400 });
+        }
         // Institution questions (#228): a proposal sent straight for review must answer the required ones.
         const precheck = await prepareProposalAnswers(prisma, {
             institutionId: userInstitutionId(user), status: createStatus, body: proposalData, formData,
@@ -257,6 +266,7 @@ export async function POST(request) {
             { key: 'budgetDocuments', formField: 'budgetDocuments', prefix: 'budget' },
         ];
 
+        let formResponses = [];
         try {
             for (const { key, formField, prefix } of fileGroups) {
                 for (const file of formData.getAll(formField)) {
@@ -276,6 +286,10 @@ export async function POST(request) {
             const proposalDocument = upload.file
                 ? await saveProposalDocument('other', upload.file, { user, proposalId: proposal.id, entityTenantId })
                 : null;
+            formResponses = await writeProposalForms(prisma, formsCheck.plan, {
+                proposalId: proposal.id, institutionId: userInstitutionId(user), facts: formsCheck.facts, user, entityTenantId,
+                submitting: isSubmitting(createStatus), saveFile: saveProposalDocument,
+            });
             const prismaFileData = {
                 ...answers.data,
                 ...(proposalDocument ? { proposalDocument } : {}),
@@ -290,6 +304,7 @@ export async function POST(request) {
                 });
             }
         } catch (err) {
+            await prisma.formResponse.deleteMany({ where: { subjectType: 'PROPOSAL', subjectId: proposal.id } }).catch(() => {});
             await prisma.proposal.delete({ where: { id: proposal.id } }).catch(() => {});
             return NextResponse.json({ error: err.message || 'Invalid file' }, { status: 400 });
         }
@@ -359,7 +374,9 @@ export async function POST(request) {
                 title: proposal.title,
                 status: proposal.status,
                 createdAt: proposal.createdAt,
-                customAnswers: proposal.customAnswers || null
+                customAnswers: proposal.customAnswers || null,
+                // Saved form answers (#254): files chosen in the browser now have their stored names
+                formAnswers: Object.fromEntries(formResponses.map((r) => [r.formId, r.answers])),
             },
             message: 'Proposal submitted successfully'
         });

@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth-server';
 import { userInstitutionId } from '@/lib/proposals/scope';
 import { loadProposalFormConfig } from '@/lib/proposal-questions-server';
+import { ensureLegacyQuestionsForm } from '@/lib/forms/proposal-server';
 
 /**
  * GET /api/proposals/questions - the signed-in researcher's institution questions for new
@@ -13,6 +14,8 @@ export async function GET(request) {
     const auth = await requireAuth(request);
     if (auth.error) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const institutionId = userInstitutionId(auth.user);
+    // #254: questions carried over to a form are asked through /api/proposals/forms
+    await ensureLegacyQuestionsForm(prisma, institutionId, { userId: auth.user.id }).catch((err) => console.error('Could not carry the proposal questions over to a form:', err));
     const config = await loadProposalFormConfig(prisma, institutionId);
     const institution = institutionId
       ? await prisma.institution.findUnique({ where: { id: institutionId }, select: { name: true } }).catch(() => null)

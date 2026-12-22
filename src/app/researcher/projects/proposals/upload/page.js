@@ -26,6 +26,8 @@ import {
 import PageHeader from '@/components/common/PageHeader';
 import { useAuth } from '@/components/AuthProvider';
 import { ProposalQuestionFields } from '@/components/Proposals/ProposalQuestions';
+import { ProposalFormsFields, useProposalForms } from '@/components/Forms/ProposalForms';
+import { applicableForms, checkFormsInBrowser, proposalFacts, replaceSentFiles, takeOutAllFiles } from '@/lib/forms/proposal';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '@/lib/proposal-options';
 import { validateAnswers } from '@/lib/proposal-questions';
 import { UPLOAD_DOCUMENT_ACCEPT, checkProposalDocument, validateUploadSubmission } from '@/lib/proposal-upload';
@@ -83,6 +85,16 @@ function UploadProposalPage() {
   const [submitted, setSubmitted] = useState(null);
   const [coName, setCoName] = useState('');
   const [coEmail, setCoEmail] = useState('');
+  // The institution's forms placed on the upload route (#254)
+  const [initialId] = useState(() => search?.get('id') || null);
+  const proposalForms = useProposalForms(initialId);
+  const [formErrors, setFormErrors] = useState({});
+  const formFacts = useMemo(() => proposalFacts({ fundingSource: form.fundingSource, departments: form.departments, submissionRoute: 'UPLOAD' }), [form.fundingSource, form.departments]);
+  const placedForms = useMemo(() => applicableForms(proposalForms.forms, formFacts), [proposalForms.forms, formFacts]);
+  const setFormAnswers = (formId, next) => {
+    setForm((f) => ({ ...f, formAnswers: { ...(f.formAnswers || {}), [formId]: next } }));
+    setFormErrors((e) => (e[formId] ? { ...e, [formId]: undefined } : e));
+  };
 
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined })); };
   const piName = `${user?.givenName || ''} ${user?.familyName || ''}`.trim();
@@ -180,13 +192,21 @@ function UploadProposalPage() {
 
   const save = async (nextStatus) => {
     const body = new FormData();
-    body.append('proposalData', JSON.stringify({ ...proposalData, status: nextStatus }));
+    // Institution forms (#254): files chosen in them go as formFile_<token>.
+    const sentForms = form.formAnswers ? takeOutAllFiles(form.formAnswers) : null;
+    body.append('proposalData', JSON.stringify({ ...proposalData, status: nextStatus, formAnswers: sentForms?.formAnswers }));
+    (sentForms?.files || []).forEach(({ token, file }) => body.append(`formFile_${token}`, file));
     if (isFile(doc)) body.append('proposalDocument', doc);
     Object.entries(form.customAnswers || {}).forEach(([qid, v]) => { if (isFile(v)) body.append(`customFile_${qid}`, v); });
     const res = await fetch(id ? `/api/proposals/${id}` : '/api/proposals', { method: id ? 'PUT' : 'POST', body, credentials: 'include' });
     const json = await res.json().catch(() => ({}));
+    if (json.formErrors) setFormErrors(json.formErrors);
     if (!res.ok || json.success === false) throw new Error(json.error || 'Could not save the proposal');
     const pid = json.proposal?.id || id;
+    const stored = json.proposal?.formAnswers;
+    if (stored) {
+      setForm((f) => (f.formAnswers ? { ...f, formAnswers: Object.fromEntries(Object.entries(f.formAnswers).map(([fid, a]) => [fid, replaceSentFiles(a, stored[fid])])) } : f));
+    }
     if (!id && pid) { setId(pid); router.replace(`/researcher/projects/proposals/upload?id=${pid}`); }
     // Files are stored now: reload what the server saved.
     const fresh = await fetch(`/api/proposals/${pid}`, { credentials: 'include' }).then((r) => r.json()).catch(() => null);
@@ -231,8 +251,11 @@ function UploadProposalPage() {
     const q = validateAnswers(questions.list || [], asSaved);
     setErrors(Object.fromEntries(v.errors.map((e) => [e.field, e.message])));
     setQuestionErrors(Object.fromEntries(q.errors.map((e) => [e.id, e.message])));
-    if (!v.ok || !q.ok) {
-      setError(`Before submitting: ${[...v.errors.map((e) => e.message), ...q.errors.map((e) => e.message)].join(' ')}`);
+    const fErr = checkFormsInBrowser(placedForms, form.formAnswers, formFacts);
+    setFormErrors(fErr);
+    const formProblems = placedForms.filter((f) => fErr[f.formId]).map((f) => `Complete "${f.name}" (${Object.keys(fErr[f.formId]).length} to fix).`);
+    if (!v.ok || !q.ok || formProblems.length) {
+      setError(`Before submitting: ${[...v.errors.map((e) => e.message), ...q.errors.map((e) => e.message), ...formProblems].join(' ')}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -411,6 +434,10 @@ function UploadProposalPage() {
                 ) : null}
               </Box>
             </Section>
+
+            {placedForms.length ? (
+              <ProposalFormsFields forms={placedForms} answers={form.formAnswers || {}} onChange={setFormAnswers} errors={formErrors} facts={formFacts} />
+            ) : null}
 
             {questions.list.length ? (
               <ProposalQuestionFields

@@ -1689,6 +1689,9 @@ model ProposalFormConfig {
   questions     Json     @default("[]") // [{ id, label, help, type, required, options, followUp }]
   routes        Json     @default("{\"form\": true, \"upload\": true}") // Ways researchers may submit (#229)
   ethicsGate    String   @default("WARN") // WARN | BLOCK: does missing ethics block approval (#232)
+  // The form the questions above were carried over to (#254). Once set, the questions
+  // live in that form; the list above is kept as it was.
+  questionsFormId String?
   updatedById   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -3703,7 +3706,8 @@ model Form {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  versions FormVersion[]
+  versions  FormVersion[]
+  responses FormResponse[]
 
   @@index([institutionId, status])
   @@map("forms")
@@ -3720,8 +3724,35 @@ model FormVersion {
   changes       Json?    // What changed since the version before (diffDefinitions, #254)
   note          String?  @db.Text // The publisher's note
 
-  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+  form      Form           @relation(fields: [formId], references: [id], onDelete: Cascade)
+  responses FormResponse[]
 
   @@unique([formId, version])
   @@map("form_versions")
+}
+
+// Answers to a published form, tied to the version they were given on (#254).
+// subjectType PROPOSAL: subjectId is the proposal's id (one response per form).
+model FormResponse {
+  id            String    @id @default(cuid())
+  formId        String
+  formVersionId String
+  version       Int
+  institutionId String
+  subjectType   String    // PROPOSAL (ETHICS and STANDALONE follow, #254 part 3)
+  subjectId     String
+  answers       Json      @default("{}")
+  submittedAt   DateTime? // Set when the proposal is submitted: the version is kept from then on
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  form        Form        @relation(fields: [formId], references: [id], onDelete: Restrict)
+  formVersion FormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([formId, subjectType, subjectId])
+  @@index([subjectType, subjectId])
+  @@index([institutionId, formId])
+  @@map("form_responses")
 }

@@ -10,7 +10,11 @@ import { checkProposalDocument, routeAllowed, submissionRouteOf, validateUploadS
 export async function loadProposalFormConfig(prisma, institutionId) {
   if (!institutionId || !prisma?.proposalFormConfig) return normalizeFormConfig({});
   const row = await prisma.proposalFormConfig.findUnique({ where: { institutionId } }).catch(() => null);
-  return normalizeFormConfig(row || {});
+  const config = normalizeFormConfig(row || {});
+  // Carried over to a form (#254): new proposals and drafts answer the form instead.
+  // Proposals submitted with the questions keep their own copy (customQuestions).
+  if (row?.questionsFormId) return { ...config, questions: [], questionsFormId: row.questionsFormId };
+  return config;
 }
 
 const SUBMIT_STATUSES = ['SUBMITTED', 'UNDER_REVIEW'];

@@ -11,7 +11,8 @@ import {
 } from '../../../../lib/proposal-files.js';
 import { collectBudgetDocuments, persistProposalBudgetFields, readProposalBudgetFields } from '../../../../lib/proposal-budget.js';
 import { ensureProposalInReviewPipeline, isProposalInReview } from '../../../../lib/proposal-review-pipeline.js';
-import { answersErrorBody, checkUploadRoute, loadProposalFormConfig, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
+import { answersErrorBody, checkUploadRoute, isSubmitting, loadProposalFormConfig, prepareProposalAnswers } from '../../../../lib/proposal-questions-server.js';
+import { checkProposalForms, formsErrorBody, proposalFormResponses, writeProposalForms } from '../../../../lib/forms/proposal-server.js';
 import { userInstitutionId } from '../../../../lib/proposals/scope.js';
 import { submissionError } from '../../../../lib/proposal-requirements.js';
 import { canAccessEthicsApplication } from '../../../../lib/ethics-access.js';
@@ -64,6 +65,8 @@ export async function GET(request, { params }) {
             return NextResponse.json({ error: 'Proposal not found' }, { status: 404 });
         }
 
+        // Research-office-only form fields (#254) are shown to the office, not researchers.
+        const formAudience = isGlobalAdmin(auth.user) || isProposalAdmin(auth.user) ? 'office' : 'researcher';
         const proposal = await prisma.proposal.findUnique({
             where: { id },
             include: {
@@ -273,6 +276,11 @@ export async function GET(request, { params }) {
             linkedEthicsDocuments: linkedEthics?.documents || [],
             // Ethics gate (#232): does this institution block approval without ethics?
             ethicsGateMode: (await loadProposalFormConfig(prisma, proposal.institutionId).catch(() => null))?.ethicsGate || 'WARN',
+            // Answers to the institution's forms (#254), each with the version it was answered on
+            formResponses: await proposalFormResponses(prisma, proposal.id, { audience: formAudience }).catch((err) => {
+                console.error('Could not load form answers:', err);
+                return [];
+            }),
         };
 
         return NextResponse.json({
@@ -365,6 +373,14 @@ export async function PUT(request, { params }) {
             body: proposalData,
             formData,
         };
+        // Institution forms (#254): checked first (this also carries #228 questions over).
+        const formsCheck = await checkProposalForms(prisma, {
+            proposal: existingProposal, institutionId: answerArgs.institutionId, submitting: isSubmitting(nextStatus),
+            body: proposalData, formData, userId: auth.user.id,
+        });
+        if (formsCheck.errors) {
+            return NextResponse.json(formsErrorBody(formsCheck.errors), { status: 400 });
+        }
         const precheck = await prepareProposalAnswers(prisma, answerArgs);
         if (precheck.errors) {
             return NextResponse.json(answersErrorBody(precheck.errors), { status: 400 });
@@ -458,12 +474,17 @@ export async function PUT(request, { params }) {
             updatedAt: new Date()
         };
 
+        let formResponses = [];
         try {
             const answers = await prepareProposalAnswers(prisma, { ...answerArgs, user: auth.user, proposalId: id, entityTenantId });
             Object.assign(updateData, answers.data);
             if (upload.file) {
                 updateData.proposalDocument = await saveProposalDocument('other', upload.file, { user: auth.user, proposalId: id, entityTenantId });
             }
+            formResponses = await writeProposalForms(prisma, formsCheck.plan, {
+                proposalId: id, institutionId: answerArgs.institutionId, facts: formsCheck.facts, user: auth.user, entityTenantId,
+                submitting: isSubmitting(nextStatus), saveFile: saveProposalDocument,
+            });
         } catch (err) {
             return NextResponse.json({ error: err.message || 'Invalid file' }, { status: 400 });
         }
@@ -560,7 +581,8 @@ export async function PUT(request, { params }) {
                 title: updatedProposal.title,
                 status: updatedProposal.status,
                 updatedAt: updatedProposal.updatedAt,
-                customAnswers: updatedProposal.customAnswers || null
+                customAnswers: updatedProposal.customAnswers || null,
+                formAnswers: Object.fromEntries(formResponses.map((r) => [r.formId, r.answers])),
             },
             message: 'Proposal updated successfully'
         });
@@ -705,6 +727,9 @@ export async function DELETE(request, { params }) {
         await prisma.proposalManuscript.deleteMany({
             where: { proposalId: id }
         });
+
+        // Answers to the institution's forms (#254)
+        await prisma.formResponse.deleteMany({ where: { subjectType: 'PROPOSAL', subjectId: id } });
 
         // Delete the proposal
         await prisma.proposal.delete({

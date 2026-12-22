@@ -38,6 +38,7 @@ import ProposalDocumentPreviewModal from './ProposalDocumentPreviewModal';
 import ProposalReviewStatus from './ProposalReviewStatus';
 import ResearcherPanel from './ResearcherPanel';
 import { ProposalAnswers, answerFileHref } from './ProposalQuestions';
+import { ProposalFormAnswers } from '@/components/Forms/ProposalForms';
 import InlineDocumentPreview from '@/components/common/InlineDocumentPreview';
 import { PROPOSAL_STATUS_TONE } from './ProposalStatusCell';
 import { deliverableFlow, durationMonths, flowSummary, lifecycle, milestoneFlow, timeElapsed } from '@/lib/proposal-progress';
@@ -340,6 +341,8 @@ export default function ProposalOverview({
           ) : null}
 
           <ProposalAnswers proposal={proposal} onPreview={setPreview} />
+          {/* The institution's forms (#254), each at the version it was answered on */}
+          <ProposalFormAnswers proposal={proposal} onPreview={setPreview} />
 
           {/* Uploaded proposals (#229) have milestones and deliverables only once added. */}
           {!uploaded || milestones.length ? <ProgressFlow title="Milestones" icon={<MilestoneIcon fontSize="small" />} kind="milestone" items={milestones} emptyText="No milestones planned." /> : null}
