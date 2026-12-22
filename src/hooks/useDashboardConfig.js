@@ -57,6 +57,7 @@ import {
   FactCheck as IntegrityReportIcon,
   Science as LabUnitIcon,
   FolderShared as CollectionIcon,
+  DynamicForm as FormsIcon,
 } from '@mui/icons-material';
 
 const ICON = '#8b6cbc';
@@ -233,6 +234,8 @@ function buildResearcherConfig(t) {
           category(t, 'nav_categories.proposals', [
             item(t, 'researcher.proj_proposals', 'researcher.proj_proposals_desc', '/researcher/projects/proposals/list', <ProposalIcon sx={ICON_SM} />),
             item(t, 'researcher.proj_grant_lifecycle', 'researcher.proj_grant_lifecycle_desc', '/researcher/projects/proposals/grant-tracker', <FollowUpIcon sx={ICON_SM} />),
+            // Standalone forms from the research office (#254)
+            item(t, 'researcher.proj_forms', 'researcher.proj_forms_desc', '/researcher/forms', <FormsIcon sx={ICON_SM} />),
           ]),
           category(t, 'nav_categories.tracking', [
             item(t, 'researcher.proj_status', 'researcher.proj_status_desc', '/researcher/projects/tracking/status', <StatusIcon sx={ICON_SM} />),

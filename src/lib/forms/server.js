@@ -44,8 +44,8 @@ export function formSummary(form) {
     publishedAt: versions[0]?.publishedAt || null,
     sectionCount: sections.length,
     fieldCount: sections.reduce((n, s) => n + (s.fields?.length || 0), 0),
-    // Responses arrive with publishing and placement (#254, #255)
-    responseCount: 0,
+    // Submitted answers, wherever the form is used (#254); set by the list route
+    responseCount: form.responseCount || 0,
     placement: normalizePlacement(form.purpose, form.placement),
     placementText: describePlacement(form.purpose, normalizePlacement(form.purpose, form.placement)),
     // Edited since the last publish (#254)

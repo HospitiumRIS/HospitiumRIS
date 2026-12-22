@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "Monitorizar orçamentos e despesas",
     "proj_grant_lifecycle": "Acompanhamento de bolsas",
     "proj_grant_lifecycle_desc": "Acompanhar propostas aprovadas até à atribuição ou rejeição",
+    "proj_forms": "Formulários",
+    "proj_forms_desc": "Inquéritos, inscrições e pedidos do seu gabinete de investigação",
     "proj_proposals": "Propostas de projeto",
     "proj_proposals_desc": "Gerir propostas de investigação",
     "proj_status": "Estado do projeto",

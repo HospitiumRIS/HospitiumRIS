@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "Giám sát ngân sách và theo dõi chi phí",
     "proj_grant_lifecycle": "Theo dõi tài trợ",
     "proj_grant_lifecycle_desc": "Theo dõi đề xuất đã duyệt đến khi được trao hoặc từ chối",
+    "proj_forms": "Biểu mẫu",
+    "proj_forms_desc": "Khảo sát, đăng ký và yêu cầu từ văn phòng nghiên cứu của bạn",
     "proj_proposals": "Đề xuất dự án",
     "proj_proposals_desc": "Quản lý đề xuất nghiên cứu",
     "proj_status": "Tình trạng dự án",

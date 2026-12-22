@@ -2794,6 +2794,8 @@
     "proj_budget_desc": "Monitor budgets and track expenses",
     "proj_grant_lifecycle": "Grant Tracker",
     "proj_grant_lifecycle_desc": "Track approved proposals through award or rejection",
+    "proj_forms": "Forms",
+    "proj_forms_desc": "Surveys, registrations and requests from your research office",
     "proj_proposals": "Project Proposals",
     "proj_proposals_desc": "Manage research proposals",
     "proj_status": "Project Status",

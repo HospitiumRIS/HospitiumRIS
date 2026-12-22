@@ -2645,6 +2645,8 @@
     "proj_budget_desc": "监控预算并跟踪支出",
     "proj_grant_lifecycle": "资助跟踪",
     "proj_grant_lifecycle_desc": "跟踪已批准提案直至获批或被拒",
+    "proj_forms": "表单",
+    "proj_forms_desc": "来自科研办公室的调查、登记和申请",
     "proj_proposals": "项目提案",
     "proj_proposals_desc": "管理研究提案",
     "proj_status": "项目状态",
