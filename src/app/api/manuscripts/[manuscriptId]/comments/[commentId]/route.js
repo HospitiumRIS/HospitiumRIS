@@ -17,7 +17,7 @@ export async function PUT(request, { params }) {
       );
     }
 
-    const { manuscriptId, commentId } = params;
+    const { manuscriptId, commentId } = await params;
     const { content, status } = await request.json();
 
     if (!manuscriptId || !commentId) {
@@ -118,7 +118,7 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    const { manuscriptId, commentId } = params;
+    const { manuscriptId, commentId } = await params;
 
     if (!manuscriptId || !commentId) {
       return NextResponse.json(
