@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { PURPOSES, FIELD_TYPES, MAX_FIELDS, MAX_OPTIONS, definitionErrors, normalizeDefinition } from '@/lib/forms/definition';
+import { PURPOSES, FIELD_TYPES, MAX_FIELDS, MAX_OPTIONS, normalizeDefinition } from '@/lib/forms/definition';
+import { formErrors } from '@/lib/forms/logic';
 import { formSummary, requireForm, purposeOf } from '@/lib/forms/server';
 
 /**
@@ -39,7 +40,8 @@ export async function PATCH(request, { params }) {
   if (body.purpose !== undefined) data.purpose = purposeOf(body.purpose);
   if (body.draft !== undefined) {
     const draft = normalizeDefinition(body.draft);
-    const errors = definitionErrors(draft);
+    // The definition and its rules (#253): the same checks as the builder
+    const errors = formErrors(draft);
     if (errors.length) return NextResponse.json({ success: false, error: 'The form has problems to fix before it can be saved.', errors }, { status: 400 });
     data.draft = draft;
   }

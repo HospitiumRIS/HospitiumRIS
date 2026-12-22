@@ -5,13 +5,24 @@
  * preview and "Test as researcher" mode now, and by researchers filling in published
  * forms later (#254). Answers and their checks follow src/lib/forms/answers.js.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Autocomplete, Box, Button, Checkbox, FormControlLabel, FormHelperText, IconButton, MenuItem, Paper, Radio, RadioGroup,
   Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, alpha,
 } from '@mui/material';
 import { Add as AddIcon, AttachFile as FileIcon, DeleteOutline as RemoveIcon, Lock as OfficeIcon, OpenInNew as LinkIcon } from '@mui/icons-material';
 import { isInput } from '@/lib/forms/definition';
+import { evaluateForm } from '@/lib/forms/logic';
+
+/** A calculated value as text: prefix, thousands separators, decimals, suffix. */
+export function formatCalculated(field, value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—';
+  const c = field.config || {};
+  const whole = ['table_rows', 'count_answered'].includes(c.operation);
+  const d = whole ? 0 : Math.min(Math.max(c.decimals ?? 2, 0), 6);
+  const n = Number(value).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+  return [c.prefix, n, c.suffix].filter(Boolean).join(c.suffix === '%' ? '' : ' ').replace(/ %$/, '%');
+}
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -107,6 +118,15 @@ export function FieldInput({ field, value, onChange, error, disabled = false, sm
   const helper = (error || (!small && field.help)) ? <FormHelperText error={Boolean(error)}>{error || field.help}</FormHelperText> : null;
 
   switch (field.type) {
+    case 'calculated':
+      if (small) return <Typography variant="body2" sx={{ fontWeight: 700, py: 0.75 }}>{formatCalculated(field, value)}</Typography>;
+      return (
+        <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: alpha(PURPLE, 0.05), border: '1px solid', borderColor: alpha(PURPLE, 0.2) }}>
+          <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700 }}>{field.label} · worked out for you</Typography>
+          <Typography sx={{ fontWeight: 800, fontSize: '1.15rem', color: INK }} aria-live="polite">{formatCalculated(field, value)}</Typography>
+          {field.help ? <Typography variant="caption" color="text.secondary">{field.help}</Typography> : null}
+        </Box>
+      );
     case 'heading':
       return <Typography variant="h6" sx={{ fontWeight: 800, color: INK, mt: 1 }}>{c.text}</Typography>;
     case 'paragraph':
@@ -343,12 +363,13 @@ function TableInput({ field, rows, onChange, errors, path, disabled }) {
   );
 }
 
-function FieldsBlock({ fields, values, onChange, errors, prefix, audience, disabled }) {
+function FieldsBlock({ fields, values, shown, onChange, errors, prefix, audience, disabled, isHidden }) {
   return (
     <Stack spacing={2.25}>
       {fields.map((f) => {
         if (audience === 'researcher' && f.visibility === 'office') return null;
         const path = `${prefix}${f.key}`;
+        if (isHidden(path)) return null;
         const office = f.visibility === 'office' ? (
           <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 0.5 }}>
             <OfficeIcon sx={{ fontSize: 14, color: '#92400e' }} />
@@ -359,14 +380,14 @@ function FieldsBlock({ fields, values, onChange, errors, prefix, audience, disab
           return (
             <Box key={f.key}>
               {office}
-              <TableInput field={f} rows={values?.[f.key]} onChange={(rows) => onChange({ ...values, [f.key]: rows })} errors={errors} path={path} disabled={disabled} />
+              <TableInput field={f} rows={shown?.[f.key] ?? values?.[f.key]} onChange={(rows) => onChange({ ...values, [f.key]: rows })} errors={errors} path={path} disabled={disabled} />
             </Box>
           );
         }
         return (
           <Box key={f.key}>
             {office}
-            <FieldInput field={f} value={values?.[f.key]} error={errors[path]} disabled={disabled} onChange={(v) => onChange({ ...values, [f.key]: v })} />
+            <FieldInput field={f} value={f.type === 'calculated' ? shown?.[f.key] : values?.[f.key]} error={errors[path]} disabled={disabled} onChange={(v) => onChange({ ...values, [f.key]: v })} />
           </Box>
         );
       })}
@@ -381,13 +402,16 @@ function FieldsBlock({ fields, values, onChange, errors, prefix, audience, disab
  * @param errors      { [path]: message }
  * @param audience    'researcher' hides research-office-only fields; 'office' shows all
  */
-export default function FormRenderer({ definition, answers = {}, onChange, errors = {}, audience = 'researcher', disabled = false }) {
+export default function FormRenderer({ definition, answers = {}, onChange, errors = {}, audience = 'researcher', disabled = false, facts = {} }) {
   const sections = definition?.sections || [];
+  // Show/hide rules and calculated values (#253), worked out on every change
+  const state = useMemo(() => evaluateForm(definition, answers, { facts }), [definition, answers, facts]);
+  const shownAnswers = state.answers;
   return (
     <Stack spacing={2.5}>
       {sections.map((s, si) => {
         const visible = (s.fields || []).some((f) => audience !== 'researcher' || f.visibility !== 'office');
-        if (!visible) return null;
+        if (!visible || state.isHidden(s.id)) return null;
         const head = (
           <Box sx={{ mb: 2 }}>
             <Typography variant="overline" sx={{ color: PURPLE, fontWeight: 800, letterSpacing: '0.08em' }}>Section {si + 1}</Typography>
@@ -409,7 +433,7 @@ export default function FormRenderer({ definition, answers = {}, onChange, error
                       <Typography sx={{ fontWeight: 800, color: INK, flex: 1, textTransform: 'capitalize' }}>{label} {i + 1}</Typography>
                       <Button size="small" disabled={disabled || entries.length <= (s.repeat.min || 0)} onClick={() => setEntries(entries.filter((_, j) => j !== i))} sx={{ textTransform: 'none', color: '#b91c1c' }}>Remove</Button>
                     </Stack>
-                    <FieldsBlock fields={s.fields || []} values={entry} onChange={(v) => setEntries(entries.map((e, j) => (j === i ? v : e)))} errors={errors} prefix={`${s.id}.${i}.`} audience={audience} disabled={disabled} />
+                    <FieldsBlock fields={s.fields || []} values={entry} shown={shownAnswers?.[s.id]?.[i]} onChange={(v) => setEntries(entries.map((e, j) => (j === i ? v : e)))} errors={errors} prefix={`${s.id}.${i}.`} audience={audience} disabled={disabled} isHidden={state.isHidden} />
                   </Box>
                 ))}
                 <Button
@@ -429,7 +453,7 @@ export default function FormRenderer({ definition, answers = {}, onChange, error
           <Paper key={s.id} sx={{ p: { xs: 2, md: 3 }, borderRadius: 3, border: '1px solid', borderColor: 'divider', boxShadow: 'none' }}>
             {head}
             {(s.fields || []).length ? (
-              <FieldsBlock fields={s.fields} values={answers} onChange={onChange} errors={errors} prefix="" audience={audience} disabled={disabled} />
+              <FieldsBlock fields={s.fields} values={answers} shown={shownAnswers} onChange={onChange} errors={errors} prefix="" audience={audience} disabled={disabled} isHidden={state.isHidden} />
             ) : (
               <Typography variant="body2" color="text.secondary">No fields in this section yet.</Typography>
             )}
