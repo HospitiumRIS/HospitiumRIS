@@ -30,6 +30,7 @@ export const REVISION_TARGETS = [
   { key: 'dmp', label: 'Data management plan', step: 5, fields: ['dataManagementPlan'], words: ['data management', 'dmp', 'data sharing', 'data storage'] },
   { key: 'files', label: 'Supporting files', step: 6, fields: ['publicationRelevance'], words: ['supporting file', 'attachment', 'appendix', 'cv', 'letter of support'] },
   { key: 'document', label: 'Proposal document', step: null, fields: ['proposalDocument'], words: ['proposal document', 'upload', 'pdf', 'word document'] },
+  { key: 'questions', label: 'Institution questions and forms', step: 7, fields: ['customAnswers', 'formAnswers'], words: ['institution question', 'questionnaire'] },
 ];
 
 const TARGETS = Object.fromEntries(REVISION_TARGETS.map((t) => [t.key, t]));

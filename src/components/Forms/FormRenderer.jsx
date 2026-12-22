@@ -13,16 +13,9 @@ import {
 import { Add as AddIcon, AttachFile as FileIcon, DeleteOutline as RemoveIcon, Lock as OfficeIcon, OpenInNew as LinkIcon } from '@mui/icons-material';
 import { isInput } from '@/lib/forms/definition';
 import { evaluateForm } from '@/lib/forms/logic';
+import { formatCalculated } from '@/lib/forms/format';
 
-/** A calculated value as text: prefix, thousands separators, decimals, suffix. */
-export function formatCalculated(field, value) {
-  if (value === null || value === undefined || Number.isNaN(value)) return '—';
-  const c = field.config || {};
-  const whole = ['table_rows', 'count_answered'].includes(c.operation);
-  const d = whole ? 0 : Math.min(Math.max(c.decimals ?? 2, 0), 6);
-  const n = Number(value).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
-  return [c.prefix, n, c.suffix].filter(Boolean).join(c.suffix === '%' ? '' : ' ').replace(/ %$/, '%');
-}
+export { formatCalculated };
 
 const PURPLE = '#8b6cbc';
 const INK = '#1e293b';
@@ -274,7 +267,8 @@ export function FieldInput({ field, value, onChange, error, disabled = false, sm
               multiple={Boolean(c.multiple)}
               accept={(c.accept || []).map((x) => `.${x}`).join(',')}
               onChange={(e) => {
-                const picked = [...(e.target.files || [])].map((f) => ({ name: f.name, size: f.size }));
+                // Real File objects: uploaded when the form is saved (#254); saved files are { fileName, name, … }
+                const picked = [...(e.target.files || [])];
                 onChange(c.multiple ? [...files, ...picked] : picked.slice(0, 1));
                 e.target.value = '';
               }}
@@ -285,7 +279,7 @@ export function FieldInput({ field, value, onChange, error, disabled = false, sm
           </Typography>
           {files.map((f, i) => (
             <Stack key={`${f.name}-${i}`} direction="row" alignItems="center" spacing={1}>
-              <Typography variant="body2">{f.name}</Typography>
+              <Typography variant="body2">{f.name || f.originalName || f.fileName}{typeof File !== 'undefined' && f instanceof File ? ' (uploads when you save)' : ''}</Typography>
               <Typography variant="caption" color="text.secondary">{Math.ceil((f.size || 0) / 1024)} KB</Typography>
               <IconButton size="small" disabled={disabled} onClick={() => onChange(files.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><RemoveIcon fontSize="small" /></IconButton>
             </Stack>

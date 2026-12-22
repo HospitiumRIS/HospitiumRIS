@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import OrcidSearchModal from './components/OrcidSearchModal';
 import EthicsLinkModal from './components/EthicsLinkModal';
 import ProposalDocumentPreviewModal from '../../../../../components/Proposals/ProposalDocumentPreviewModal';
@@ -90,6 +90,8 @@ import TipTapEditor from '../../../../../components/common/TipTapEditor';
 import { useTranslation } from 'react-i18next';
 import { ProposalQuestionFields } from '../../../../../components/Proposals/ProposalQuestions';
 import { answersForDisplay, validateAnswers } from '../../../../../lib/proposal-questions';
+import { ProposalFormsFields, useProposalForms } from '../../../../../components/Forms/ProposalForms';
+import { applicableForms, checkFormsInBrowser, filesAsInfo, formAnswersText, proposalFacts, readResponse, replaceSentFiles, takeOutAllFiles } from '../../../../../lib/forms/proposal';
 import { CURRENCIES, DEPARTMENTS, FUNDING_SOURCES } from '../../../../../lib/proposal-options';
 import { RevisionChecklist, StepRevisionNotes, useProposalVersions } from '../../../../../components/Proposals/ProposalVersions';
 import { diffProposalSnapshots, proposalSnapshot } from '../../../../../lib/proposal-versions';
@@ -302,6 +304,8 @@ const appendProposalFiles = (submitData, field, files) => {
 };
 const buildProposalSubmitData = (formData, user, status) => {
   const submitData = new FormData();
+  // Institution forms (#254): only forms the researcher touched are sent; chosen files go as formFile_<token>.
+  const sentForms = formData.formAnswers ? takeOutAllFiles(formData.formAnswers) : null;
   submitData.append('proposalData', JSON.stringify({
     title: formData.title,
     principalInvestigator: formData.piOption === 'useProfile'
@@ -350,10 +354,12 @@ const buildProposalSubmitData = (formData, user, status) => {
     // Institution questions (#228): a file chosen in the browser is sent as customFile_<id>.
     customAnswers: Object.fromEntries(Object.entries(formData.customAnswers || {})
       .filter(([, v]) => !(v instanceof File))),
+    formAnswers: sentForms?.formAnswers,
     // Revision versions (#239): answers to the research office's requested changes.
     revisionResponses: formData.revisionResponses && typeof formData.revisionResponses === 'object' ? formData.revisionResponses : undefined,
     status,
   }));
+  (sentForms?.files || []).forEach(({ token, file }) => submitData.append(`formFile_${token}`, file));
   Object.entries(formData.customAnswers || {}).forEach(([qid, v]) => {
     if (v instanceof File) submitData.append(`customFile_${qid}`, v);
   });
@@ -729,7 +735,20 @@ const CreateProposalPage = () => {
     status: 'Draft'
   });
   const [institutionQuestions, setInstitutionQuestions] = useState({ questions: [], institutionName: null, loaded: false });
-  const hasQuestionsStep = (institutionQuestions.questions || []).length > 0;
+  // The institution's forms (#254): which apply depends on what is filled in (funding, departments).
+  const [urlProposalId] = useState(() => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('id') : null));
+  const proposalForms = useProposalForms(urlProposalId);
+  const [formErrors, setFormErrors] = useState({});
+  const formFacts = useMemo(
+    () => proposalFacts({ fundingSource: formData.fundingSource, departments: formData.departments, researchAreas: formData.fields, submissionRoute: 'FORM' }),
+    [formData.fundingSource, formData.departments, formData.fields],
+  );
+  const placedForms = useMemo(() => applicableForms(proposalForms.forms, formFacts), [proposalForms.forms, formFacts]);
+  const setFormAnswers = (formId, next) => {
+    setFormData((prev) => ({ ...prev, formAnswers: { ...(prev.formAnswers || {}), [formId]: next } }));
+    setFormErrors((prev) => (prev[formId] ? { ...prev, [formId]: undefined } : prev));
+  };
+  const hasQuestionsStep = (institutionQuestions.questions || []).length > 0 || placedForms.length > 0;
   // Steps shown in the bar: the questions step only when the institution asks any (#250).
   const visibleSteps = STEP_META.map((_, i) => i).filter((i) => i !== QUESTIONS_STEP || hasQuestionsStep);
   const [questionErrors, setQuestionErrors] = useState({});
@@ -963,6 +982,14 @@ const CreateProposalPage = () => {
     if (!response.ok) {
       const errorText = await response.text();
       console.error('API Error:', response.status, errorText);
+      // Unfinished institution forms (#254): show the answers to fix.
+      let body = null;
+      try { body = JSON.parse(errorText); } catch { body = null; }
+      if (body?.formErrors) {
+        setFormErrors(body.formErrors);
+        setActiveStep(QUESTIONS_STEP);
+        throw new Error(body.error);
+      }
       throw new Error(`Failed to save proposal: ${response.status} - ${errorText}`);
     }
 
@@ -984,6 +1011,14 @@ const CreateProposalPage = () => {
       Object.keys(merged).forEach((k) => { if (merged[k] instanceof File && savedAnswers[k]) merged[k] = savedAnswers[k]; });
       savedForm = { ...currentForm, customAnswers: merged };
       setFormData((prev) => ({ ...prev, customAnswers: merged }));
+    }
+
+    // Files chosen in the institution's forms are stored now (#254): keep the stored names.
+    if (savedForm.formAnswers && result.proposal?.formAnswers) {
+      const stored = result.proposal.formAnswers;
+      const settle = (all) => (all ? Object.fromEntries(Object.entries(all).map(([fid, a]) => [fid, replaceSentFiles(a, stored[fid])])) : all);
+      savedForm = { ...savedForm, formAnswers: settle(savedForm.formAnswers) };
+      setFormData((prev) => ({ ...prev, formAnswers: settle(prev.formAnswers) }));
     }
 
     hasUnsavedChangesRef.current = false;
@@ -1242,6 +1277,16 @@ const CreateProposalPage = () => {
       return;
     }
     setQuestionErrors({});
+    // The institution's forms (#254): every shown required field answered.
+    const formCheck = checkFormsInBrowser(placedForms, formData.formAnswers, formFacts);
+    if (Object.keys(formCheck).length) {
+      setFormErrors(formCheck);
+      setActiveStep(QUESTIONS_STEP);
+      const n = Object.values(formCheck).reduce((sum, e) => sum + Object.keys(e).length, 0);
+      setSnackbar({ open: true, message: `Complete your institution's forms before submitting (${n} answer${n === 1 ? '' : 's'} to fix).`, severity: 'warning' });
+      return;
+    }
+    setFormErrors({});
     // Required fields (#246): never send an incomplete proposal for review.
     if (missingFields.length) {
       setSubmitAttempted(true);
@@ -1618,6 +1663,10 @@ const CreateProposalPage = () => {
     dataManagementPlan: formData.dataManagementPlan,
     publicationRelevance: formData.publicationRelevance,
     customAnswers: formData.customAnswers,
+    // Institution forms (#254), as text like the version snapshot holds them
+    formAnswers: placedForms.length
+      ? formAnswersText(placedForms.map((f) => ({ name: f.name, definition: f.definition, answers: filesAsInfo(formData.formAnswers?.[f.formId] ?? f.answers) })), formFacts)
+      : null,
   };
   const pendingRevisionInfo = revision.pendingRevision;
   // Fields the form does not hold as saved (its ethics documents, the copied ethics
@@ -3116,7 +3165,13 @@ const CreateProposalPage = () => {
       case 7: // Institution questions (#250), only when the institution has any
         return (
           <Box>
-            <StepIntro index={8} title={`${institutionQuestions.institutionName || 'Institution'} questions`} hint="Asked by your institution on every proposal" />
+            <StepIntro index={8} title={`${institutionQuestions.institutionName || 'Institution'} questions`} hint="Asked by your institution" />
+              {placedForms.length ? (
+                <Box sx={{ mb: 3 }}>
+                  <ProposalFormsFields forms={placedForms} answers={formData.formAnswers || {}} onChange={setFormAnswers} errors={formErrors} facts={formFacts} />
+                </Box>
+              ) : null}
+              {(institutionQuestions.questions || []).length ? (
               <Box sx={{ mb: 3 }}>
                 <ProposalQuestionFields
                   questions={institutionQuestions.questions}
@@ -3129,6 +3184,7 @@ const CreateProposalPage = () => {
                   }}
                 />
               </Box>
+              ) : null}
           </Box>
         );
 
@@ -3253,7 +3309,15 @@ const CreateProposalPage = () => {
                 ],
               },
               // The institution's questions and the answers given (#250).
-              ...(hasQuestionsStep ? [{
+              // The institution's forms and their answers (#254)
+              ...placedForms.map((f) => ({
+                step: QUESTIONS_STEP,
+                title: f.name,
+                rows: readResponse(f.definition, filesAsInfo(formData.formAnswers?.[f.formId] ?? f.answers), { facts: formFacts, audience: 'researcher' })
+                  .flatMap((sec) => sec.rows)
+                  .map((r) => [r.label, truncateText(r.text, 140) || 'Not answered']),
+              })),
+              ...((institutionQuestions.questions || []).length ? [{
                 step: QUESTIONS_STEP,
                 title: `${institutionQuestions.institutionName || 'Institution'} questions`,
                 rows: answersForDisplay(

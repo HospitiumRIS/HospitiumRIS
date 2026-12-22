@@ -10,6 +10,7 @@ import {
   versionStatusForDecision,
 } from './proposal-versions.js';
 import { itemStatuses, itemsForVersion, revisionItems } from './revision-items.js';
+import { formAnswersForSnapshot } from './forms/proposal-server.js';
 
 export async function listVersions(client, proposalId) {
   const rows = await client.proposalVersion.findMany({ where: { proposalId }, orderBy: { versionNumber: 'asc' } });
@@ -48,14 +49,17 @@ export async function recordSubmittedVersion(client, proposalId, { userId = null
   if (last && last.status === 'IN_REVIEW') return last;
   if (last && ['APPROVED', 'REJECTED'].includes(last.status)) return last;
 
-  const snapshot = proposalSnapshot(proposal);
+  // Answers to the institution's forms (#254) go into the snapshot as text.
+  const formAnswers = await formAnswersForSnapshot(client, proposal).catch(() => null);
+  const current = formAnswers ? { ...proposal, formAnswers } : proposal;
+  const snapshot = proposalSnapshot(current);
   let changes = null;
   let responses = null;
   if (last) {
     changes = diffProposalSnapshots(last.snapshot || {}, snapshot);
     // Each requested change with its status from the edits, and any note (#264).
     const items = revisionItems(last.decision || {});
-    if (items.length) responses = itemsForVersion(itemStatuses(items, last.snapshot || {}, proposal), proposal.revisionResponses || {});
+    if (items.length) responses = itemsForVersion(itemStatuses(items, last.snapshot || {}, current), proposal.revisionResponses || {});
   }
 
   const created = await client.proposalVersion.create({

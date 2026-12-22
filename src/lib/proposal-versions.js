@@ -64,6 +64,8 @@ export const PROPOSAL_VERSION_FIELDS = [
   { key: 'disseminationPlan', label: 'Dissemination plan', type: 'text' },
   { key: 'proposalDocument', label: 'Proposal document', type: 'doc' },
   { key: 'customAnswers', label: "Institution questions", type: 'json' },
+  // Answers to the institution's forms (#254) as "<form> · <field>": text (formAnswersText)
+  { key: 'formAnswers', label: 'Institution forms', type: 'json' },
 ];
 
 const FIELD_INDEX = Object.fromEntries(PROPOSAL_VERSION_FIELDS.map((f, i) => [f.key, { ...f, order: i }]));
