@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
   Box, Container, Paper, Typography, Button, TextField, MenuItem, FormControl, FormLabel,
@@ -12,7 +12,7 @@ import {
   Add as AddIcon, Home as HomeIcon, Person as PersonIcon, Science as ScienceIcon,
   Groups as GroupsIcon, Security as SecurityIcon, Assessment as RiskIcon,
   Description as DocIcon, CheckCircle as CheckIcon, Search as SearchIcon,
-  Edit as EditIcon, Lock as LockIcon,
+  Edit as EditIcon, Lock as LockIcon, QuestionAnswer as QuestionsIcon,
 } from '@mui/icons-material';
 import PageHeader from '../../../../../../components/common/PageHeader';
 import RichTextEditor from '../../../../../../components/common/RichTextEditor';
@@ -21,6 +21,9 @@ import OrcidSearchModal from '../../create/components/OrcidSearchModal';
 import { useAuth } from '../../../../../../components/AuthProvider';
 import { useTranslation } from 'react-i18next';
 import { VULNERABLE_OTHER, involvesVulnerableGroups, vulnerableGroupsToForm } from '@/lib/ethics-form';
+import { ProposalFormsFields, useEthicsForms } from '@/components/Forms/ProposalForms';
+import { checkFormsInBrowser, replaceSentFiles } from '@/lib/forms/proposal';
+import { saveEthicsFormAnswers } from '@/lib/forms/ethics-client';
 
 const steps = [
   { label: 'Project Overview', icon: <EthicsIcon /> },
@@ -32,6 +35,8 @@ const steps = [
   { label: 'Documentation', icon: <DocIcon /> },
   { label: 'Review', icon: <CheckIcon /> }
 ];
+// The institution's own forms (#254), shown before Review when it has any
+const FORMS_STEP = { label: 'Questions', icon: <QuestionsIcon /> };
 
 const researchTypes = [
   'Clinical Trial', 'Observational Study', 'Survey Research', 'Interview Study',
@@ -213,6 +218,10 @@ export default function EditEthicsApplicationPage() {
   const [autoSaving, setAutoSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
   const [revisionResponse, setRevisionResponse] = useState('');
+  // The institution's forms (#254): answers the researcher changed, and problems to fix
+  const ethicsForms = useEthicsForms(id);
+  const [formAnswers, setFormAnswers] = useState({});
+  const [formErrors, setFormErrors] = useState({});
 
   const [formData, setFormData] = useState({
     title: '', laySummary: '', researchAims: '',
@@ -332,6 +341,26 @@ export default function EditEthicsApplicationPage() {
   }, [formData, id, application, loadingApp, user]);
 
   const canEdit = EDITABLE_STATUSES.includes(application?.status);
+  const formFacts = useMemo(() => ({
+    department: formData.piDepartment ? [formData.piDepartment] : [],
+    researchArea: formData.researchType ? [formData.researchType] : [],
+  }), [formData.piDepartment, formData.researchType]);
+  const stepList = ethicsForms.forms.length ? [...steps.slice(0, -1), FORMS_STEP, steps[steps.length - 1]] : steps;
+  const formsStepIndex = stepList.indexOf(FORMS_STEP);
+  // Save the changed form answers; on a problem, show it on the questions step.
+  const saveFormAnswers = async () => {
+    const saved = await saveEthicsFormAnswers(id, formAnswers);
+    if (!saved.ok) {
+      if (saved.formErrors) setFormErrors(saved.formErrors);
+      setActiveStep(formsStepIndex >= 0 ? formsStepIndex : activeStep);
+      setError(saved.error);
+      return false;
+    }
+    if (saved.formAnswers) {
+      setFormAnswers((all) => Object.fromEntries(Object.entries(all).map(([fid, a]) => [fid, replaceSentFiles(a, saved.formAnswers[fid])])));
+    }
+    return true;
+  };
 
   const handleChange = (field) => (value) => {
     if (typeof value === 'object' && value?.target) {
@@ -428,6 +457,7 @@ export default function EditEthicsApplicationPage() {
       });
       const data = await response.json();
       if (data.success) {
+        if (!(await saveFormAnswers())) return;
         router.push('/researcher/ethics/applications');
       } else {
         setError(data.error || 'Failed to save application');
@@ -440,6 +470,16 @@ export default function EditEthicsApplicationPage() {
   };
 
   const handleSubmit = async () => {
+    // Every shown required answer in the institution's forms (#254)
+    const errs = checkFormsInBrowser(ethicsForms.forms, formAnswers, formFacts);
+    const missing = Object.values(errs).reduce((n, e) => n + Object.keys(e).length, 0);
+    setFormErrors(errs);
+    if (missing) {
+      setActiveStep(formsStepIndex);
+      setError(`Complete your institution's questions before submitting (${missing} answer${missing === 1 ? '' : 's'} to fix).`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     try {
       setLoading(true);
       setError('');
@@ -466,6 +506,7 @@ export default function EditEthicsApplicationPage() {
         setError(saveData.error || 'Failed to save application');
         return;
       }
+      if (!(await saveFormAnswers())) return;
       if (application?.status === 'REVISION_REQUESTED' && !revisionResponse.trim()) {
         setError('Write a short response to the committee before resubmitting.');
         return;
@@ -479,6 +520,7 @@ export default function EditEthicsApplicationPage() {
       if (submitResponse.ok) {
         router.push(`/researcher/ethics/applications/view/${id}`);
       } else {
+        if (submitData.formErrors) { setFormErrors(submitData.formErrors); setActiveStep(formsStepIndex); }
         setError(submitData.error || 'Failed to submit application for review');
       }
     } catch {
@@ -1094,7 +1136,7 @@ export default function EditEthicsApplicationPage() {
           </Box>
 
           <Stepper activeStep={activeStep} sx={{ mb: 5, '& .MuiStepLabel-root .Mui-completed': { color: '#10b981' }, '& .MuiStepLabel-root .Mui-active': { color: '#8b6cbc' } }}>
-            {steps.map((step, index) => (
+            {stepList.map((step, index) => (
               <Step key={step.label}>
                 <StepLabel 
                   onClick={() => {
@@ -1130,7 +1172,22 @@ export default function EditEthicsApplicationPage() {
 
           {error && (<Alert severity="error" sx={{ mb: 3, borderRadius: 2 }} onClose={() => setError('')}>{error}</Alert>)}
 
-          <Box sx={{ minHeight: 400 }}>{renderStepContent(activeStep)}</Box>
+          <Box sx={{ minHeight: 400 }}>
+            {stepList[activeStep] === FORMS_STEP ? (
+              <Box>
+                <Typography variant="h6" sx={{ color: '#2D3748', fontWeight: 600, mb: 0.5 }}>Institution questions</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>Asked by your institution on every ethics application.</Typography>
+                <ProposalFormsFields
+                  forms={ethicsForms.forms}
+                  answers={formAnswers}
+                  onChange={(formId, next) => { setFormAnswers((a) => ({ ...a, [formId]: next })); setFormErrors((e) => (e[formId] ? { ...e, [formId]: undefined } : e)); }}
+                  errors={formErrors}
+                  facts={formFacts}
+                  disabled={!canEdit}
+                />
+              </Box>
+            ) : renderStepContent(steps.indexOf(stepList[activeStep]))}
+          </Box>
 
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 5, pt: 3, borderTop: '2px solid #e2e8f0' }}>
             <Button startIcon={<BackIcon />} onClick={() => router.push('/researcher/ethics/applications')}
@@ -1143,7 +1200,7 @@ export default function EditEthicsApplicationPage() {
                   Back
                 </Button>
               )}
-              {activeStep < steps.length - 1 ? (
+              {activeStep < stepList.length - 1 ? (
                 <>
                   <Button variant="outlined" startIcon={<SaveIcon />} onClick={handleSaveDraft} disabled={loading}
                     sx={{ borderColor: '#8b6cbc', color: '#8b6cbc', '&:hover': { borderColor: '#7a5caa', bgcolor: 'rgba(139, 108, 188, 0.04)' } }}>

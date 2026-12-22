@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Box, Container, Paper, Typography, Button, TextField, MenuItem, FormControl, FormLabel,
@@ -20,6 +20,9 @@ import OrcidSearchModal from './components/OrcidSearchModal';
 import { useAuth } from '../../../../../components/AuthProvider';
 import { useTranslation } from 'react-i18next';
 import { VULNERABLE_OTHER } from '@/lib/ethics-form';
+import { ProposalFormsFields, useEthicsForms } from '@/components/Forms/ProposalForms';
+import { checkFormsInBrowser } from '@/lib/forms/proposal';
+import { saveEthicsFormAnswers } from '@/lib/forms/ethics-client';
 
 const steps = [
   { label: 'Overview', title: 'Project overview', hint: 'Title, lay summary, aims, and significance' },
@@ -31,6 +34,9 @@ const steps = [
   { label: 'Files', title: 'Documentation', hint: 'Upload required supporting documents' },
   { label: 'Review', title: 'Review and submit', hint: 'Check the summary, then save or submit' },
 ];
+
+// The institution's own forms (#254), shown before Review when it has any
+const FORMS_STEP = { label: 'Questions', title: 'Institution questions', hint: 'Asked by your institution on every ethics application' };
 
 const PURPLE = '#8b6cbc';
 const fieldFocusSx = {
@@ -124,6 +130,22 @@ export default function CreateEthicsApplicationPage() {
     investigatorCVs: [], additionalComments: '',
   });
 
+  // The institution's forms (#254)
+  const ethicsForms = useEthicsForms(null);
+  const [formAnswers, setFormAnswers] = useState({});
+  const [formErrors, setFormErrors] = useState({});
+  const formFacts = useMemo(() => ({
+    department: formData.piDepartment ? [formData.piDepartment] : [],
+    researchArea: formData.researchType ? [formData.researchType] : [],
+  }), [formData.piDepartment, formData.researchType]);
+  const stepList = ethicsForms.forms.length ? [...steps.slice(0, -1), FORMS_STEP, steps[steps.length - 1]] : steps;
+  const formsStepIndex = stepList.indexOf(FORMS_STEP);
+  const formsProblems = () => {
+    const errs = checkFormsInBrowser(ethicsForms.forms, formAnswers, formFacts);
+    setFormErrors(errs);
+    return Object.values(errs).reduce((n, e) => n + Object.keys(e).length, 0);
+  };
+
   const handleChange = (field) => (value) => {
     if (typeof value === 'object' && value?.target) {
       const targetValue = value.target.type === 'checkbox' ? value.target.checked : value.target.value;
@@ -215,6 +237,12 @@ export default function CreateEthicsApplicationPage() {
       });
       const data = await response.json();
       if (data.success) {
+        // Answers to the institution's forms are saved with the new application.
+        const saved = await saveEthicsFormAnswers(data.application.id, formAnswers);
+        if (!saved.ok) {
+          router.push(`/researcher/ethics/applications/edit/${data.application.id}`);
+          return;
+        }
         router.push('/researcher/ethics/applications');
       } else {
         setError(data.error || 'Failed to save application');
@@ -228,6 +256,14 @@ export default function CreateEthicsApplicationPage() {
   };
 
   const handleSubmit = async () => {
+    // Every shown required answer in the institution's forms (#254)
+    const missing = formsProblems();
+    if (missing) {
+      setActiveStep(formsStepIndex);
+      setError(`Complete your institution's questions before submitting (${missing} answer${missing === 1 ? '' : 's'} to fix).`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     try {
       setLoading(true);
       setError('');
@@ -239,11 +275,20 @@ export default function CreateEthicsApplicationPage() {
       });
       const data = await response.json();
       if (data.success) {
+        const saved = await saveEthicsFormAnswers(data.application.id, formAnswers);
+        if (!saved.ok) {
+          // The application exists now: finish it on its edit page.
+          router.push(`/researcher/ethics/applications/edit/${data.application.id}`);
+          return;
+        }
         const submitResponse = await fetch(`/api/ethics/applications/${data.application.id}/submit`, { method: 'POST' });
         if (submitResponse.ok) {
           router.push('/researcher/ethics/applications');
         } else {
-          setError('Failed to submit application');
+          const body = await submitResponse.json().catch(() => ({}));
+          if (body.formErrors) setFormErrors(body.formErrors);
+          setError(body.error || 'Failed to submit application');
+          router.push(`/researcher/ethics/applications/edit/${data.application.id}`);
         }
       } else {
         setError(data.error || 'Failed to create application');
@@ -628,7 +673,7 @@ export default function CreateEthicsApplicationPage() {
       case 7:
         return (
           <Box>
-            <StepIntro index={8} title="Review and submit" hint="Check this summary, save a draft, or submit for review." />
+            <StepIntro index={stepList.length} title="Review and submit" hint="Check this summary, save a draft, or submit for review." />
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
               <Box sx={{ flex: '1 1 calc(50% - 12px)', minWidth: '300px' }}>
                 <Card sx={{ height: '100%', ...sectionCardSx }}>
@@ -772,24 +817,24 @@ export default function CreateEthicsApplicationPage() {
         >
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }} flexWrap="wrap" gap={1}>
             <Typography variant="body2" sx={{ fontWeight: 700, color: '#1e293b' }}>
-              Step {activeStep + 1} of {steps.length}: {steps[activeStep].title}
+              Step {activeStep + 1} of {stepList.length}: {stepList[activeStep].title}
             </Typography>
             <Typography variant="caption" sx={{ fontWeight: 700, color: PURPLE }}>
-              {Math.round(((activeStep + 1) / steps.length) * 100)}% complete
+              {Math.round(((activeStep + 1) / stepList.length) * 100)}% complete
             </Typography>
           </Stack>
           <Box sx={{ height: 6, borderRadius: 3, bgcolor: alpha(PURPLE, 0.12), mb: 1.75, overflow: 'hidden' }}>
             <Box
               sx={{
                 height: '100%',
-                width: `${((activeStep + 1) / steps.length) * 100}%`,
+                width: `${((activeStep + 1) / stepList.length) * 100}%`,
                 bgcolor: PURPLE,
                 transition: 'width 0.25s ease',
               }}
             />
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-            {steps.map((item, index) => {
+            {stepList.map((item, index) => {
               const isCompleted = index < activeStep;
               const isActive = index === activeStep;
               return (
@@ -841,7 +886,18 @@ export default function CreateEthicsApplicationPage() {
           elevation={0}
           sx={{ p: { xs: 2, md: 3 }, borderRadius: 2, border: '1px solid', borderColor: 'divider', minHeight: 480 }}
         >
-          {renderStepContent(activeStep)}
+          {stepList[activeStep] === FORMS_STEP ? (
+            <Box>
+              <StepIntro index={activeStep + 1} title={FORMS_STEP.title} hint={FORMS_STEP.hint} />
+              <ProposalFormsFields
+                forms={ethicsForms.forms}
+                answers={formAnswers}
+                onChange={(formId, next) => { setFormAnswers((a) => ({ ...a, [formId]: next })); setFormErrors((e) => (e[formId] ? { ...e, [formId]: undefined } : e)); }}
+                errors={formErrors}
+                facts={formFacts}
+              />
+            </Box>
+          ) : renderStepContent(steps.indexOf(stepList[activeStep]))}
         </Paper>
 
         <Paper
@@ -883,7 +939,7 @@ export default function CreateEthicsApplicationPage() {
             >
               {loading ? 'Saving...' : 'Save draft'}
             </Button>
-            {activeStep === steps.length - 1 ? (
+            {activeStep === stepList.length - 1 ? (
               <Button
                 variant="contained"
                 startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <SubmitIcon />}

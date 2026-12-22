@@ -2,15 +2,12 @@
  * Custom forms on project proposals (#254, part 2): database side. Rules live in
  * proposal.js. Works with any Prisma-like client (tests pass an in-memory fake).
  */
-import { normalizeDefinition } from './definition.js';
-import { answerError } from './answers.js';
 import { diffDefinitions } from './versions.js';
-import {
-  PROPOSAL_PURPOSES, applicableForms, followsLiveVersion, formAnswersText, keepOfficeFields, legacyToAnswers, legacyToDefinition,
-  pendingFileFields, prepareResponse, proposalFacts, responseFiles, settleFiles, withoutOfficeFields,
-} from './proposal.js';
+import { PROPOSAL_PURPOSES, applicableForms, followsLiveVersion, formAnswersText, legacyToAnswers, legacyToDefinition, proposalFacts } from './proposal.js';
+import { checkFormAnswers, formsErrorBody, formsForSubject, readFormResponses, subjectFormFiles, writeFormAnswers } from './responses-server.js';
 import { normalizeQuestions } from '../proposal-questions.js';
 
+export { formsErrorBody };
 export const LEGACY_FORM_NAME = 'Proposal questions';
 const SUBJECT = 'PROPOSAL';
 
@@ -81,56 +78,24 @@ export async function proposalFormsFor(prisma, { institutionId, proposal = null,
     console.error('Could not carry the proposal questions over to a form:', err);
     return null;
   });
-  const responses = proposal?.id
-    ? await prisma.formResponse.findMany({ where: { subjectType: SUBJECT, subjectId: proposal.id }, include: { formVersion: true, form: true } })
-    : [];
-  const byForm = new Map(responses.map((r) => [r.formId, r]));
-
-  if (proposal?.id && !followsLiveVersion(proposal.status)) {
-    return responses.map((r) => ({
-      formId: r.formId,
-      name: r.form.name,
-      description: r.form.description || '',
-      version: r.version,
-      formVersionId: r.formVersionId,
-      definition: normalizeDefinition(r.formVersion.definition),
-      placement: r.form.placement || {},
-      answers: r.answers || {},
-      locked: true,
-    }));
-  }
-
-  const forms = await prisma.form.findMany({
-    where: { institutionId, status: 'PUBLISHED', purpose: { in: PROPOSAL_PURPOSES } },
-    include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
-    orderBy: { createdAt: 'asc' },
-  });
   let legacyQuestions = null;
-  const out = [];
-  for (const form of forms) {
-    const live = form.versions?.[0];
-    if (!live) continue;
-    let answers = byForm.get(form.id)?.answers || null;
-    if (!answers && form.id === legacyFormId && proposal?.customAnswers && typeof proposal.customAnswers === 'object') {
-      if (!legacyQuestions) {
-        const config = await prisma.proposalFormConfig.findUnique({ where: { institutionId } });
-        legacyQuestions = normalizeQuestions(config?.questions);
-      }
-      answers = legacyToAnswers(legacyQuestions, proposal.customAnswers);
+  // A draft with #228 answers sees them in the carried-over form, under the new keys.
+  const seed = async (form) => {
+    if (form.id !== legacyFormId || !proposal?.customAnswers || typeof proposal.customAnswers !== 'object') return null;
+    if (!legacyQuestions) {
+      const config = await prisma.proposalFormConfig.findUnique({ where: { institutionId } });
+      legacyQuestions = normalizeQuestions(config?.questions);
     }
-    out.push({
-      formId: form.id,
-      name: form.name,
-      description: form.description || '',
-      version: live.version,
-      formVersionId: live.id,
-      definition: normalizeDefinition(live.definition),
-      placement: form.placement || {},
-      answers: answers || {},
-      locked: false,
-    });
-  }
-  return out;
+    return legacyToAnswers(legacyQuestions, proposal.customAnswers);
+  };
+  return formsForSubject(prisma, {
+    institutionId,
+    subjectType: SUBJECT,
+    subjectId: proposal?.id || null,
+    purposes: PROPOSAL_PURPOSES,
+    follows: !proposal?.id || followsLiveVersion(proposal.status),
+    seed,
+  });
 }
 
 /** The facts after this save: what the request changes, over what is stored. */
@@ -157,46 +122,7 @@ export async function checkProposalForms(prisma, { proposal = null, institutionI
   const facts = factsAfterSave(proposal, body);
   if (!hasInput && !submitting) return { errors: null, plan: [], facts };
   const forms = applicableForms(await proposalFormsFor(prisma, { institutionId, proposal, userId }), facts);
-
-  const problems = [];
-  const plan = [];
-  for (const form of forms) {
-    // The researcher's answers; the research office's own fields keep their stored values.
-    const input = hasInput && body.formAnswers[form.formId] && typeof body.formAnswers[form.formId] === 'object'
-      ? keepOfficeFields(form.definition, form.answers, body.formAnswers[form.formId])
-      : form.answers;
-    // Files chosen in this request: their type and size are checked now.
-    const files = {};
-    const pending = {};
-    for (const [token, { field, path }] of Object.entries(pendingFileFields(form.definition, input))) {
-      const file = formData?.get?.(`formFile_${token}`);
-      if (!file || typeof file !== 'object' || !file.size) continue;
-      const bad = answerError({ ...field, required: false }, [file]);
-      if (bad) {
-        problems.push({ formId: form.formId, name: form.name, count: 1, errors: { [path]: bad }, fileError: `${field.label}: ${bad}` });
-        continue;
-      }
-      files[token] = file;
-      pending[token] = { fileName: `pending_${token}`, originalName: file.name, size: file.size };
-    }
-    const forCheck = settleFiles(form.definition, input, { previous: form.answers, uploaded: pending });
-    const checked = prepareResponse(form.definition, forCheck, { facts, submitting });
-    if (checked.errors) problems.push({ formId: form.formId, name: form.name, count: Object.keys(checked.errors).length, errors: checked.errors });
-    plan.push({ form, input, files });
-  }
-  return { errors: problems.length ? problems : null, plan, facts };
-}
-
-/** The 400 response body for unfinished forms (or a file that is not allowed). */
-export function formsErrorBody(problems = []) {
-  const fileErrors = problems.filter((p) => p.fileError).map((p) => p.fileError);
-  return {
-    success: false,
-    error: fileErrors.length
-      ? fileErrors.join(' ')
-      : `Complete your institution's forms before submitting: ${problems.map((p) => `${p.name} (${p.count} to fix)`).join('; ')}.`,
-    formErrors: Object.fromEntries(problems.map((p) => [p.formId, p.errors])),
-  };
+  return { ...checkFormAnswers(forms, { formAnswers: hasInput ? body.formAnswers : null, formData, facts, submitting }), facts };
 }
 
 /**
@@ -207,45 +133,16 @@ export function formsErrorBody(problems = []) {
  */
 export async function writeProposalForms(prisma, plan = [], { proposalId, institutionId, facts = {}, user = null, entityTenantId = null, submitting = false, saveFile }) {
   if (!plan.length && !submitting) return [];
-  const now = new Date();
-  const written = [];
-  for (const { form, input, files } of plan) {
-    const uploaded = {};
-    for (const [token, file] of Object.entries(files || {})) {
-      uploaded[token] = await saveFile('other', file, { user, proposalId, entityTenantId });
-    }
-    const settled = settleFiles(form.definition, input, { previous: form.answers, uploaded });
-    const { answers } = prepareResponse(form.definition, settled, { facts });
-    const row = await prisma.formResponse.upsert({
-      where: { formId_subjectType_subjectId: { formId: form.formId, subjectType: SUBJECT, subjectId: proposalId } },
-      create: {
-        formId: form.formId,
-        formVersionId: form.formVersionId,
-        version: form.version,
-        institutionId,
-        subjectType: SUBJECT,
-        subjectId: proposalId,
-        answers,
-        submittedAt: submitting ? now : null,
-        createdById: user?.id || null,
-        updatedById: user?.id || null,
-      },
-      update: {
-        formVersionId: form.formVersionId,
-        version: form.version,
-        answers,
-        updatedById: user?.id || null,
-        ...(submitting ? { submittedAt: now } : {}),
-      },
-    });
-    written.push(row);
-  }
-  if (submitting) {
-    await prisma.formResponse.deleteMany({
-      where: { subjectType: SUBJECT, subjectId: proposalId, submittedAt: null, formId: { notIn: plan.map((p) => p.form.formId) } },
-    });
-  }
-  return written;
+  return writeFormAnswers(prisma, plan, {
+    subjectType: SUBJECT,
+    subjectId: proposalId,
+    institutionId,
+    facts,
+    user,
+    submitting,
+    removeOthers: true,
+    saveFile: (file) => saveFile('other', file, { user, proposalId, entityTenantId }),
+  });
 }
 
 /**
@@ -254,26 +151,7 @@ export async function writeProposalForms(prisma, plan = [], { proposalId, instit
  * fields' answers.
  */
 export async function proposalFormResponses(prisma, proposalId, { audience = 'office' } = {}) {
-  if (!prisma?.formResponse || !proposalId) return [];
-  const rows = await prisma.formResponse.findMany({
-    where: { subjectType: SUBJECT, subjectId: proposalId },
-    include: { formVersion: true, form: { select: { name: true } } },
-    orderBy: { createdAt: 'asc' },
-  });
-  return rows.map((r) => {
-    const definition = normalizeDefinition(r.formVersion.definition);
-    let answers = r.answers || {};
-    if (audience === 'researcher') answers = withoutOfficeFields(definition, answers);
-    return {
-      formId: r.formId,
-      name: r.form?.name || 'Form',
-      version: r.version,
-      publishedAt: r.formVersion.publishedAt,
-      definition,
-      answers,
-      submittedAt: r.submittedAt,
-    };
-  });
+  return readFormResponses(prisma, SUBJECT, proposalId, { audience });
 }
 
 /** Form answers as text for a version snapshot (#239). */
@@ -286,6 +164,5 @@ export async function formAnswersForSnapshot(prisma, proposal) {
 
 /** Every file held in a proposal's form answers (downloads check against these). */
 export async function proposalFormFiles(prisma, proposalId) {
-  const responses = await proposalFormResponses(prisma, proposalId);
-  return responses.flatMap((r) => responseFiles(r.definition, r.answers));
+  return subjectFormFiles(prisma, SUBJECT, proposalId);
 }

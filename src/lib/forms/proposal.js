@@ -10,9 +10,9 @@
  * The institution questions of #228 become a form ("Proposal questions"). The
  * converters here map those questions to fields and their answers to the new keys.
  */
-import { FILE_TYPES, SCHEMA_VERSION, allFields, isInput, normalizeDefinition } from './definition.js';
+import { FILE_TYPES, SCHEMA_VERSION, isInput, normalizeDefinition } from './definition.js';
 import { checkAnswers } from './answers.js';
-import { pruneHidden } from './logic.js';
+import { evaluateForm, pruneHidden } from './logic.js';
 import { appliesToProposal } from './versions.js';
 import { formatCalculated } from './format.js';
 
@@ -257,12 +257,13 @@ export function answerText(field, v) {
  */
 export function readResponse(def, answers = {}, { facts = {}, audience = 'office' } = {}) {
   const kept = pruneHidden(def, answers || {}, { facts });
-  const shown = (f) => isInput(f.type) && (audience !== 'researcher' || f.visibility !== 'office');
-  const rowsFor = (fields, values, prefix) => (fields || []).filter(shown).map((f) => {
+  const { isHidden } = evaluateForm(def, answers || {}, { facts });
+  const shown = (f, prefix) => isInput(f.type) && (audience !== 'researcher' || f.visibility !== 'office') && !isHidden(`${prefix}${f.key}`);
+  const rowsFor = (fields, values, prefix) => (fields || []).filter((f) => shown(f, prefix)).map((f) => {
     const v = values?.[f.key];
     const path = `${prefix}${f.key}`;
     if (f.type === 'group') {
-      const cols = (f.fields || []).filter(shown);
+      const cols = (f.fields || []).filter((c) => isInput(c.type) && (audience !== 'researcher' || c.visibility !== 'office'));
       const rows = Array.isArray(v) ? v : [];
       return { path, label: f.label, text: rows.length ? `${rows.length} row${rows.length === 1 ? '' : 's'}` : '', columns: cols.map((c) => c.label), table: rows.map((r) => cols.map((c) => answerText(c, r?.[c.key]))) };
     }
@@ -270,16 +271,14 @@ export function readResponse(def, answers = {}, { facts = {}, audience = 'office
   });
   const out = [];
   (def?.sections || []).forEach((s) => {
+    if (isHidden(s.id)) return;
     if (s.repeat?.enabled) {
       const entries = Array.isArray(kept?.[s.id]) ? kept[s.id] : null;
       if (!entries) return;
       entries.forEach((entry, i) => out.push({ id: `${s.id}.${i}`, title: `${s.title} · ${s.repeat.itemLabel || 'entry'} ${i + 1}`, rows: rowsFor(s.fields, entry, `${s.id}.${i}.`) }));
     } else {
       const rows = rowsFor(s.fields, kept, '');
-      if (rows.length && allFields({ sections: [s] }).some(({ field }) => isInput(field.type))) {
-        const anyKept = rows.some((r) => r.text) || (s.fields || []).some((f) => f.key in kept);
-        if (anyKept || !s.showIf) out.push({ id: s.id, title: s.title, rows });
-      }
+      if (rows.length) out.push({ id: s.id, title: s.title, rows });
     }
   });
   return out;

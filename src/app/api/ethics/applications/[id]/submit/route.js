@@ -4,6 +4,10 @@ import { canModifyEthicsApplication } from '@/lib/ethics-access';
 import { sessionUser } from '@/lib/review-access-server';
 import { createVersion, ensureVersions, getWorkflowForApplication } from '@/lib/ethics-versions-server';
 import { diffSnapshots, openVersion, returnedVersion, snapshotFromApplication, versionLabel } from '@/lib/ethics-versions';
+import { userInstitutionId } from '@/lib/proposals/scope';
+import { checkEthicsForms, writeEthicsForms } from '@/lib/forms/ethics-forms-server';
+import { formsErrorBody } from '@/lib/forms/responses-server';
+import { ethicsFileUrl, saveEthicsFile } from '@/lib/ethics-files';
 
 /**
  * POST - Submit an ethics application for review.
@@ -43,6 +47,15 @@ export async function POST(request, { params }) {
     if (open) {
       return NextResponse.json({ success: false, error: `${versionLabel(open)} is already waiting for review.` }, { status: 409 });
     }
+
+    // The institution's forms (#254): every shown required answer given; from now on
+    // each response keeps the version it was answered on.
+    const institutionId = userInstitutionId(auth.user);
+    const formsCheck = await checkEthicsForms(prisma, { institutionId, application, submitting: true });
+    if (formsCheck.errors) return NextResponse.json(formsErrorBody(formsCheck.errors), { status: 400 });
+    await writeEthicsForms(prisma, formsCheck.plan, {
+      application, institutionId, facts: formsCheck.facts, user: auth.user, submitting: true, saveFile: saveEthicsFile, fileUrl: ethicsFileUrl,
+    });
 
     // Generate reference number if not exists
     let referenceNumber = application.referenceNumber;
