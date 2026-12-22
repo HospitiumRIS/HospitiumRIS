@@ -3681,3 +3681,44 @@ model ProjectExpense {
   @@index([status])
   @@map("project_expenses")
 }
+
+// Custom forms built by the research office (#252, epic #256)
+enum FormStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Form {
+  id            String     @id @default(cuid())
+  institutionId String
+  name          String
+  description   String?    @db.Text
+  purpose       String     @default("STANDALONE") // PROPOSAL | ETHICS | UPLOAD | STANDALONE (src/lib/forms/definition.js)
+  status        FormStatus @default(DRAFT)
+  draft         Json       // The definition being edited (validated by src/lib/forms/definition.js)
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  versions FormVersion[]
+
+  @@index([institutionId, status])
+  @@map("forms")
+}
+
+// A published, frozen copy of a form's definition (#254)
+model FormVersion {
+  id            String   @id @default(cuid())
+  formId        String
+  version       Int
+  definition    Json
+  publishedAt   DateTime @default(now())
+  publishedById String?
+
+  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@unique([formId, version])
+  @@map("form_versions")
+}
