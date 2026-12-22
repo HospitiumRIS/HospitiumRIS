@@ -52,6 +52,8 @@ export const FIELD_TYPES = {
   date: { label: 'Date', group: 'Numbers and dates', config: { min: '', max: '' } },
   date_range: { label: 'Date range', group: 'Numbers and dates', config: {} },
   rating: { label: 'Rating or scale', group: 'Numbers and dates', config: { scale: 5, lowLabel: '', highLabel: '' } },
+  // Read-only: worked out from other fields (#253, src/lib/forms/logic.js)
+  calculated: { label: 'Calculated', group: 'Numbers and dates', config: { operation: 'sum', inputs: [], table: '', column: '', decimals: 2, prefix: '', suffix: '' } },
   single_choice: { label: 'Single choice', group: 'Choices', choices: true, config: { display: 'radio' } },
   multi_choice: { label: 'Multiple choice', group: 'Choices', choices: true, config: { minSelected: null, maxSelected: null } },
   yes_no: { label: 'Yes / No', group: 'Choices', config: {} },
@@ -103,6 +105,7 @@ export function newField(type) {
     required: false,
     defaultValue: null,
     visibility: 'researcher',
+    showIf: null,
     config: JSON.parse(JSON.stringify(t.config)),
   };
   if (t.choices) field.options = [{ id: newKey('o'), label: 'Option 1' }, { id: newKey('o'), label: 'Option 2' }];
@@ -111,7 +114,7 @@ export function newField(type) {
 }
 
 export function newSection(title = 'Section') {
-  return { id: newKey('s'), title, description: '', repeat: { enabled: false, min: 1, max: 10, itemLabel: '' }, fields: [] };
+  return { id: newKey('s'), title, description: '', repeat: { enabled: false, min: 1, max: 10, itemLabel: '' }, showIf: null, fields: [] };
 }
 
 /** An empty form: one section. */
@@ -127,12 +130,33 @@ function cleanConfig(type, config = {}) {
   const out = {};
   for (const [k, d] of Object.entries(defaults)) {
     const v = config?.[k];
-    if (Array.isArray(d)) out[k] = Array.isArray(v) ? v.map((x) => str(x, 20).toLowerCase().replace(/^\./, '')).filter(Boolean).slice(0, 20) : d;
+    if (Array.isArray(d)) out[k] = Array.isArray(v) ? v.map((x) => str(x, 40).toLowerCase().replace(/^\./, '')).filter(Boolean).slice(0, 20) : [...d];
     else if (typeof d === 'boolean') out[k] = v === undefined ? d : Boolean(v);
     else if (typeof d === 'number' || d === null) out[k] = v === undefined ? d : num(v);
     else out[k] = v === undefined || v === null ? d : str(v, k === 'text' ? 5000 : 500);
   }
   return out;
+}
+
+const RULE_OPS = ['equals', 'not_equals', 'any_of', 'contains', 'answered', 'empty', 'gt', 'lt', 'before', 'after'];
+const cleanValue = (v) => {
+  if (Array.isArray(v)) return v.map((x) => str(x, 200)).slice(0, MAX_OPTIONS);
+  if (typeof v === 'boolean' || typeof v === 'number') return v;
+  return v === null || v === undefined ? '' : str(v, 200);
+};
+
+/** A show/hide rule (#253), or null for "always shown". */
+export function cleanRule(rule) {
+  if (!rule || !Array.isArray(rule.conditions)) return null;
+  return {
+    match: rule.match === 'any' ? 'any' : 'all',
+    conditions: rule.conditions.slice(0, 10).map((c) => ({
+      source: c?.source === 'fact' ? 'fact' : 'field',
+      key: str(c?.key, 40),
+      op: RULE_OPS.includes(c?.op) ? c.op : 'equals',
+      value: cleanValue(c?.value),
+    })),
+  };
 }
 
 function cleanField(f = {}, { inGroup = false } = {}) {
@@ -143,7 +167,7 @@ function cleanField(f = {}, { inGroup = false } = {}) {
     label: str(f.label, 300).trim(),
     help: str(f.help, 1000),
     placeholder: str(f.placeholder, 200),
-    required: Boolean(f.required) && isInput(type),
+    required: Boolean(f.required) && isInput(type) && type !== 'calculated',
     defaultValue: f.defaultValue ?? null,
     visibility: f.visibility === 'office' ? 'office' : 'researcher',
     config: cleanConfig(type, f.config),
@@ -152,6 +176,8 @@ function cleanField(f = {}, { inGroup = false } = {}) {
     field.options = (Array.isArray(f.options) ? f.options : []).map((o) => ({ id: str(o?.id, 40) || newKey('o'), label: str(o?.label, 200).trim() }));
   }
   if (type === 'group' && !inGroup) field.fields = (Array.isArray(f.fields) ? f.fields : []).map((s) => cleanField(s, { inGroup: true }));
+  // Table columns have no rules of their own (they follow their table)
+  if (!inGroup) field.showIf = cleanRule(f.showIf);
   return field;
 }
 
@@ -170,6 +196,7 @@ export function normalizeDefinition(def) {
         max: Math.max(1, num(s?.repeat?.max) ?? 10),
         itemLabel: str(s?.repeat?.itemLabel, 100),
       },
+      showIf: cleanRule(s?.showIf),
       fields: (Array.isArray(s?.fields) ? s.fields : []).map((f) => cleanField(f)),
     })),
   };

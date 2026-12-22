@@ -9,13 +9,14 @@
  * Test: fill it in as a researcher, with the real checks; nothing is saved.
  *
  * Field keys are made once when a field is added and never change, whatever its label.
- * The same rules (src/lib/forms/definition.js) run here and on the server.
+ * The same rules (src/lib/forms/definition.js, logic.js) run here and on the server.
+ * Show/hide rules and calculated fields (#253) may only use fields above them.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, Container, Divider, FormControlLabel, IconButton, InputAdornment,
+  Alert, Box, Button, Checkbox, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment,
   MenuItem, Paper, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha,
 } from '@mui/material';
 import {
@@ -38,13 +39,16 @@ import {
   RestartAlt as ResetIcon,
   Save as SaveIcon,
   Visibility as PreviewIcon,
+  VisibilityOff as HiddenIcon,
 } from '@mui/icons-material';
 import PageHeader from '@/components/common/PageHeader';
 import FormRenderer from '@/components/Forms/FormRenderer';
+import { CalcEditor, RuleEditor } from '@/components/Forms/RuleEditor';
 import {
   CURRENCIES, FIELD_TYPES, FILE_TYPES, MAX_FIELDS, MAX_OPTIONS, PALETTE_GROUPS, PURPOSES,
-  countInputFields, definitionErrors, isInput, newField, newKey, newSection, normalizeDefinition,
+  countInputFields, isInput, newField, newKey, newSection, normalizeDefinition,
 } from '@/lib/forms/definition';
+import { FACTS, evaluateForm, fieldsAbove, fieldsAboveSection, formErrors, usesOf } from '@/lib/forms/logic';
 import { checkAnswers, initialAnswers } from '@/lib/forms/answers';
 
 const PURPLE = '#8b6cbc';
@@ -273,6 +277,7 @@ function TableColumns({ field, onChange, onSelect }) {
   const cols = field.fields || [];
   const set = (next) => onChange({ ...field, fields: next });
   const allowed = Object.keys(FIELD_TYPES).filter((t) => isInput(t) && t !== 'group' && t !== 'rich_text');
+  // e.g. a "Line total" column: quantity × unit cost (#253)
   return (
     <Box>
       <Typography variant="caption" sx={{ fontWeight: 800, color: '#475569' }}>COLUMNS</Typography>
@@ -293,7 +298,7 @@ function TableColumns({ field, onChange, onSelect }) {
   );
 }
 
-function FieldSettings({ found, onChange, onSelect, errors }) {
+function FieldSettings({ found, onChange, onSelect, errors, def }) {
   if (!found) {
     return (
       <Paper sx={cardSx}>
@@ -342,7 +347,19 @@ function FieldSettings({ found, onChange, onSelect, errors }) {
           </>
         ) : null}
         {Object.keys(t.config || {}).length || t.choices ? <Divider /> : null}
-        <ConfigFields field={field} onChange={onChange} />
+        {field.type === 'calculated' ? (() => {
+          // A calculation may use fields above it; a column also the columns to its left
+          const owner = parent || field;
+          const above = fieldsAbove(def, owner.key).map((x) => x.field);
+          const left = parent ? (parent.fields || []).slice(0, (parent.fields || []).findIndex((x) => x.key === field.key)) : [];
+          return <CalcEditor field={field} onChange={onChange} fields={[...above, ...left]} tables={parent ? [] : above.filter((x) => x.type === 'group')} />;
+        })() : <ConfigFields field={field} onChange={onChange} />}
+        {!parent ? (
+          <>
+            <Divider />
+            <RuleEditor rule={field.showIf} onChange={(showIf) => set({ showIf })} fields={fieldsAbove(def, field.key).map((x) => x.field)} subject="field" />
+          </>
+        ) : null}
         {field.type === 'group' ? <TableColumns field={field} onChange={onChange} onSelect={onSelect} /> : null}
       </Stack>
     </Paper>
@@ -375,6 +392,7 @@ function FieldCard({ field, selected, problem, onSelect, onDuplicate, onRemove, 
         <Stack direction="row" spacing={0.75} alignItems="center">
           <Typography variant="caption" color="text.secondary">{t.label}{field.type === 'group' ? ` · ${(field.fields || []).length} columns` : ''}{t.choices ? ` · ${(field.options || []).length} options` : ''}</Typography>
           {field.visibility === 'office' ? <Chip size="small" icon={<OfficeIcon sx={{ fontSize: '12px !important' }} />} label="Office only" sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#fef3c7', color: '#92400e' }} /> : null}
+          {field.showIf ? <Chip size="small" icon={<HiddenIcon sx={{ fontSize: '12px !important' }} />} label="Shown by a rule" sx={{ height: 18, fontSize: '0.65rem', bgcolor: alpha(PURPLE, 0.12), color: '#5b3f8f' }} /> : null}
           {problem ? <ProblemIcon sx={{ fontSize: 14, color: '#f59e0b' }} /> : null}
         </Stack>
       </Box>
@@ -405,6 +423,8 @@ export default function FormBuilderPage() {
   const [serverErrors, setServerErrors] = useState([]);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const [facts, setFacts] = useState({ fundingSource: '', researchArea: [], submissionRoute: 'FORM', department: [] });
+  const [pendingRemove, setPendingRemove] = useState(null); // { key, label, uses }
 
   const load = useCallback(async () => {
     setError('');
@@ -425,7 +445,7 @@ export default function FormBuilderPage() {
   }, [formId]);
   useEffect(() => { load(); }, [load]);
 
-  const problems = useMemo(() => (draft ? definitionErrors(normalizeDefinition(draft)) : []), [draft]);
+  const problems = useMemo(() => (draft ? formErrors(normalizeDefinition(draft)) : []), [draft]);
   const problemKeys = useMemo(() => new Set(problems.map((p) => p.key).filter(Boolean)), [problems]);
   const dirty = Boolean(saved && draft) && (JSON.stringify(saved.draft) !== JSON.stringify(draft) || saved.name !== details.name || saved.description !== details.description || saved.purpose !== details.purpose);
   const found = selected && draft ? findField(draft, selected) : null;
@@ -663,6 +683,10 @@ export default function FormBuilderPage() {
                       ) : null}
                     </Stack>
 
+                    <Box sx={{ mb: 1.5 }} onClick={(e) => e.stopPropagation()}>
+                      <RuleEditor rule={s.showIf} onChange={(showIf) => updateSection(s.id, { showIf })} fields={fieldsAboveSection(draft, s.id).map((x) => x.field)} subject="section" />
+                    </Box>
+
                     <Droppable droppableId={s.id}>
                       {(p, snap) => (
                         <Stack
@@ -689,7 +713,13 @@ export default function FormBuilderPage() {
                                       setDraft((d) => ({ ...d, sections: d.sections.map((x) => (x.id === s.id ? { ...x, fields: [...x.fields.slice(0, fi + 1), c, ...x.fields.slice(fi + 1)] } : x)) }));
                                       setSelected(c.key);
                                     }}
-                                    onRemove={() => { setDraft((d) => removeField(d, f.key)); if (selected === f.key) setSelected(null); }}
+                                    onRemove={() => {
+                                      // Something uses this field (a rule or a calculation): ask first
+                                      const uses = [f, ...(f.fields || [])].flatMap((x) => usesOf(draft, x.key)).filter((u) => u.id !== f.key);
+                                      if (uses.length) { setPendingRemove({ key: f.key, label: f.label || FIELD_TYPES[f.type].label, uses }); return; }
+                                      setDraft((d) => removeField(d, f.key));
+                                      if (selected === f.key) setSelected(null);
+                                    }}
                                   />
                                 </Box>
                               )}
@@ -717,6 +747,7 @@ export default function FormBuilderPage() {
             {/* Settings and problems */}
             <Stack spacing={2} sx={{ position: { lg: 'sticky' }, top: { lg: 16 } }}>
               <FieldSettings
+                def={draft}
                 found={found}
                 onSelect={setSelected}
                 errors={found ? problems.filter((p) => p.key === found.field.key) : []}
@@ -761,6 +792,7 @@ export default function FormBuilderPage() {
             ) : (
               <Alert severity="info" icon={<PreviewIcon />} sx={{ mb: 2 }}>Preview of the draft as researchers will see it. Research-office-only fields are hidden.</Alert>
             )}
+            <RulesTester def={preview} answers={mode === 'test' ? answers : initialAnswers(preview)} facts={facts} setFacts={setFacts} />
             <FormRenderer
               definition={preview}
               answers={mode === 'test' ? answers : initialAnswers(preview)}
@@ -768,12 +800,13 @@ export default function FormBuilderPage() {
               errors={mode === 'test' && testErrors ? testErrors : {}}
               audience="researcher"
               disabled={mode === 'preview'}
+              facts={factsFor(facts)}
             />
             {mode === 'test' ? (
               <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 2.5 }}>
                 <Button
                   variant="contained"
-                  onClick={() => setTestErrors(checkAnswers(preview, answers, { audience: 'researcher' }).errors)}
+                  onClick={() => setTestErrors(checkAnswers(preview, answers, { audience: 'researcher', facts: factsFor(facts) }).errors)}
                   sx={{ ...btn, bgcolor: PURPLE, boxShadow: 'none', '&:hover': { bgcolor: '#7a5cb0' } }}
                 >
                   Check answers
@@ -789,6 +822,82 @@ export default function FormBuilderPage() {
           </Box>
         )}
       </Container>
+
+      <Dialog open={Boolean(pendingRemove)} onClose={() => setPendingRemove(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Remove “{pendingRemove?.label}”?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1 }}>Other parts of the form use this field:</Typography>
+          <ul style={{ margin: 0, paddingLeft: 20 }}>
+            {(pendingRemove?.uses || []).map((u, i) => <li key={i}><Typography variant="body2"><strong>{u.label}</strong>: its {u.what}</Typography></li>)}
+          </ul>
+          <Typography variant="body2" sx={{ mt: 1.5 }}>If you remove it, change those first: the form cannot be saved while a rule or calculation points at a missing field.</Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setPendingRemove(null)} sx={{ ...btn, color: '#64748b' }}>Keep the field</Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => { const k = pendingRemove.key; setPendingRemove(null); setDraft((d) => removeField(d, k)); if (selected === k) setSelected(null); }}
+            sx={btn}
+          >
+            Remove anyway
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
+  );
+}
+
+/** Proposal facts in the tester: lists for research area and department. */
+function factsFor(f) {
+  return { ...f, researchArea: f.researchArea || [], department: f.department || [] };
+}
+
+/**
+ * "Test this rule": proposal details to try the rules with, and every rule with whether
+ * it holds right now for the answers in the form below (#253).
+ */
+function RulesTester({ def, answers, facts, setFacts }) {
+  const rules = [];
+  (def.sections || []).forEach((s) => {
+    if (s.showIf) rules.push({ id: s.id, label: `Section: ${s.title}` });
+    (s.fields || []).forEach((f) => { if (f.showIf) rules.push({ id: f.key, label: f.label || FIELD_TYPES[f.type].label, section: s }); });
+  });
+  const usesFacts = JSON.stringify(def).includes('"source":"fact"');
+  if (!rules.length) return null;
+  const state = evaluateForm(def, answers, { facts: factsFor(facts) });
+  const shown = (r) => (r.section ? !state.isHidden(r.section.id) && !state.isHidden(r.id) && !(r.section.repeat?.enabled) : !state.isHidden(r.id));
+  return (
+    <Paper sx={{ ...cardSx, mb: 2 }}>
+      <Typography sx={{ fontWeight: 800, color: INK }}>Test the rules</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Answer the form below{usesFacts ? ' and set the proposal details here' : ''}; each rule shows whether it is met now.</Typography>
+      {usesFacts ? (
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ mb: 1.5 }}>
+          <TextField {...SMALL} select label="Funding source" value={facts.fundingSource} onChange={(e) => setFacts((f) => ({ ...f, fundingSource: e.target.value }))}>
+            <MenuItem value=""><em>Not set</em></MenuItem>
+            {FACTS.fundingSource.options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
+          </TextField>
+          <TextField {...SMALL} label="Research areas (commas)" value={(facts.researchArea || []).join(', ')} onChange={(e) => setFacts((f) => ({ ...f, researchArea: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }))} />
+          <TextField {...SMALL} select label="Submission route" value={facts.submissionRoute} onChange={(e) => setFacts((f) => ({ ...f, submissionRoute: e.target.value }))}>
+            {FACTS.submissionRoute.options.map((o) => <MenuItem key={o} value={o}>{FACTS.submissionRoute.optionLabels[o]}</MenuItem>)}
+          </TextField>
+          <TextField {...SMALL} label="Departments (commas)" value={(facts.department || []).join(', ')} onChange={(e) => setFacts((f) => ({ ...f, department: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }))} />
+        </Stack>
+      ) : null}
+      <Stack spacing={0.5}>
+        {rules.map((r) => {
+          const on = shown(r);
+          return (
+            <Stack key={r.id} direction="row" spacing={1} alignItems="center">
+              {on ? <PreviewIcon sx={{ fontSize: 16, color: '#16a34a' }} /> : <HiddenIcon sx={{ fontSize: 16, color: '#94a3b8' }} />}
+              <Typography variant="body2" sx={{ flex: 1 }}>{r.label}</Typography>
+              <Typography variant="caption" sx={{ fontWeight: 800, color: on ? '#166534' : '#64748b' }}>
+                {r.section?.repeat?.enabled ? 'per entry' : on ? 'shown' : 'hidden'}
+              </Typography>
+            </Stack>
+          );
+        })}
+      </Stack>
+    </Paper>
   );
 }

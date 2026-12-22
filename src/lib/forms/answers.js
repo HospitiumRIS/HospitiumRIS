@@ -10,6 +10,7 @@
  * }
  */
 import { FIELD_TYPES, isInput } from './definition.js';
+import { evaluateForm, isEmpty } from './logic.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const URL_RE = /^https?:\/\/[^\s.]+\.\S+$/i;
@@ -19,22 +20,13 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Is the answer empty for this type? */
-export function isEmpty(type, v) {
-  if (v === null || v === undefined) return true;
-  if (type === 'rich_text') return !stripTags(v);
-  if (type === 'yes_no') return typeof v !== 'boolean';
-  if (type === 'declaration') return v !== true;
-  if (type === 'date_range') return !v?.start && !v?.end;
-  if (type === 'person') return !String(v?.name || '').trim();
-  if (Array.isArray(v)) return v.length === 0;
-  return String(v).trim() === '';
-}
+export { isEmpty };
 
 /** The problem with one answer, or null. */
 export function answerError(field, v) {
   const type = field.type;
   const c = field.config || {};
+  if (type === 'calculated') return null; // worked out, not entered
   if (isEmpty(type, v)) return field.required ? (type === 'declaration' ? 'Please confirm this.' : 'This is required.') : null;
   switch (type) {
     case 'short_text':
@@ -102,17 +94,21 @@ export function answerError(field, v) {
 }
 
 /**
- * Check every answer. audience 'researcher' skips fields only the research office fills in.
+ * Check every answer. Hidden fields and sections (show/hide rules, #253) are not
+ * checked: a field is required only while it is shown. audience 'researcher' also skips
+ * fields only the research office fills in. facts: the proposal facts rules may use.
  * @returns { errors: { [path]: message }, count } — path: key, key.row.subKey,
  *          or sectionId.entry.key for repeating sections
  */
-export function checkAnswers(def, answers = {}, { audience = 'researcher' } = {}) {
+export function checkAnswers(def, answers = {}, { audience = 'researcher', facts = {} } = {}) {
   const errors = {};
+  const { answers: filled, isHidden } = evaluateForm(def, answers, { facts });
   const visible = (f) => audience !== 'researcher' || f.visibility !== 'office';
 
   const checkFields = (fields, values, prefix) => {
     fields.filter((f) => isInput(f.type) && visible(f)).forEach((f) => {
       const path = `${prefix}${f.key}`;
+      if (isHidden(path)) return;
       const v = values?.[f.key];
       if (f.type === 'group') {
         const rows = Array.isArray(v) ? v : [];
@@ -129,13 +125,14 @@ export function checkAnswers(def, answers = {}, { audience = 'researcher' } = {}
   };
 
   (def?.sections || []).forEach((s) => {
+    if (isHidden(s.id)) return;
     if (s.repeat?.enabled) {
-      const entries = Array.isArray(answers?.[s.id]) ? answers[s.id] : [];
+      const entries = Array.isArray(filled?.[s.id]) ? filled[s.id] : [];
       if (entries.length < (s.repeat.min || 0)) errors[s.id] = `Add at least ${s.repeat.min} ${s.repeat.itemLabel || 'entries'}.`;
       else if (s.repeat.max && entries.length > s.repeat.max) errors[s.id] = `Add at most ${s.repeat.max}.`;
       entries.forEach((entry, i) => checkFields(s.fields || [], entry, `${s.id}.${i}.`));
     } else {
-      checkFields(s.fields || [], answers, '');
+      checkFields(s.fields || [], filled, '');
     }
   });
   return { errors, count: Object.keys(errors).length };

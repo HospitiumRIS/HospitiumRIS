@@ -153,7 +153,7 @@ test('acceptance: forms are scoped to the institution and the research office (4
   assert.match(list, /source\.institutionId !== access\.institution\.id/, "another institution's form cannot be duplicated");
   const one = readFileSync('src/app/api/institution/forms/[formId]/route.js', 'utf8');
   for (const m of ['GET', 'PATCH', 'DELETE']) assert.match(one, new RegExp(`export async function ${m}[\\s\\S]*?requireForm\\(formId\\)`), m);
-  assert.match(one, /definitionErrors\(draft\)/, 'the server checks the draft with the shared rules');
+  assert.match(one, /formErrors\(draft\)/, 'the server checks the draft and its rules with the shared code');
   const { INSTITUTION_PORTAL_ROLES } = await import('../src/lib/institution-scope.js').catch(() => ({ INSTITUTION_PORTAL_ROLES: null }));
   if (INSTITUTION_PORTAL_ROLES) assert.deepEqual(INSTITUTION_PORTAL_ROLES, ['RESEARCH_ADMIN', 'INSTITUTION_ADMIN']);
 });
